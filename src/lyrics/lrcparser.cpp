@@ -125,7 +125,7 @@ qint64 parseWords(Vocal &vocal, const QString &text, qint64 lineStart, qint64 fa
             const QRegularExpressionMatch tagMatch = tagRe.match(token);
             qint64 parsed = 0;
             if (tagMatch.hasMatch() && parseTimestamp(tagMatch.captured(1), &parsed)) {
-                const qint64 time = qMax<qint64>(0, parsed + offset);
+                const qint64 time = qMax<qint64>(0, parsed - offset);
                 if (!fragments.isEmpty() && fragments.back().end < 0)
                     fragments.back().end = time;
                 nextStart = time;
@@ -321,6 +321,9 @@ ParseResult LrcParser::parse(const QByteArray &data) const
             const QString key = tag.left(colon).trimmed().toLower();
             const QString value = tag.mid(colon + 1).trimmed();
             if (key == QLatin1String("offset")) {
+                // The value moves the lyrics, not the clock: positive makes
+                // them appear sooner, negative later. It is subtracted from
+                // every timestamp below.
                 bool ok = false;
                 const qint64 parsed = value.toLongLong(&ok);
                 if (ok)
@@ -373,7 +376,7 @@ ParseResult LrcParser::parse(const QByteArray &data) const
 
     for (Pending &item : pending) {
         if (item.start >= 0)
-            item.start = qMax<qint64>(0, item.start + offset);
+            item.start = qMax<qint64>(0, item.start - offset);
     }
 
     for (qsizetype i = 0; i < pending.size(); ++i) {

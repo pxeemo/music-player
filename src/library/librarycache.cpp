@@ -14,9 +14,16 @@ namespace {
 // another schema is dropped and rebuilt from the files themselves.
 constexpr int TableVersion = 2;
 
+// Bumped whenever a lyrics parser changes what it produces. Cached rows hold
+// parser output, so a fix to the parsing would otherwise stay invisible for
+// every file whose stamps did not change.
+constexpr int LyricsVersion = 1;
+
 // Rows store lyrics::toJson() output, so a change to that layout makes them
-// unreadable just as surely as a table change does; both feed user_version.
-constexpr int SchemaVersion = TableVersion * 1000 + lyrics::JsonVersion;
+// unreadable just as surely as a table change does; all of these feed
+// user_version.
+constexpr int SchemaVersion =
+    TableVersion * 1000000 + LyricsVersion * 1000 + lyrics::JsonVersion;
 
 // One connection for the process; the cache lives as long as the library does.
 constexpr const char *ConnectionName = "karaoke-library";
