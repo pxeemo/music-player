@@ -40,7 +40,7 @@ Item {
     property color baseColor: "#9b9ba4"      // not sung yet
     property color sungColor: "#ffffff"      // the part that has been sung
     property color glowColor: "#ffd9ec"      // bright band at the playhead
-    property real edge: 0.05                 // soft boundary, in line widths
+    property real edge: 16                   // half-width of the soft boundary, in pixels
     property real glow: 0.55                 // strength of the bright band
     property real sizeReduce: 0.94           // how much smaller the unsung line gets
     property int transitionDuration: 1000    // ms for the activate/deactivate tween
@@ -223,6 +223,7 @@ Item {
 
         property real progress: root.progress
         property real edge: root.edge
+        property real readingWidth: root.readingWidth
         property real dim: root.dim
         property real inactiveDim: root.inactiveDim
         property real glow: root.glow

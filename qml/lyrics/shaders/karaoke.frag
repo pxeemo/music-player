@@ -17,7 +17,8 @@ layout(std140, binding = 0) uniform buf {
     mat4  qt_Matrix;
     float qt_Opacity;
     float progress;     // 0..1 reading-order highlight position
-    float edge;         // width of the soft boundary, in line widths
+    float edge;         // half-width of the soft boundary, in pixels
+    float readingWidth; // length of the reading order, in pixels
     float dim;          // 1 = active line, <1 = dimmed inactive line
     float inactiveDim;  // the minimum of dim can get
     float glow;         // strength of the bright band at the playhead
@@ -34,6 +35,11 @@ void main()
     vec4 txt = texture(source, qt_TexCoord0);
     float x = texture(coords, qt_TexCoord0).r;
 
+    // `x` and `progress` are fractions of the reading order, but `edge` is in
+    // pixels, so convert it to the same units with the line's pixel length.
+    // This keeps the boundary the same thickness on short and long lines.
+    float edgeX = edge / max(readingWidth, 1.0);
+
     // 0 = already sung, 1 = not sung yet. Smoothstep gives the boundary a soft
     // gradient instead of a hard cut; the clamps keep a line that has not
     // started entirely unsung and a finished one entirely sung.
@@ -43,12 +49,12 @@ void main()
     else if (progress >= 1.0)
         unsung = 0.0;
     else
-        unsung = smoothstep(progress - edge, progress + edge, x);
+        unsung = smoothstep(progress - edgeX, progress + edgeX, x);
 
     // The sung part carries a bright band centred on the playback position.
     vec3 sung = sungColor.rgb;
     if (progress > 0.0 && progress < 1.0) {
-        float d = (x - progress) / max(edge, 1e-4);
+        float d = (x - progress) / max(edgeX, 1e-6);
         sung = mix(sung, glowColor.rgb, exp(-d * d) * glow);
     }
 
