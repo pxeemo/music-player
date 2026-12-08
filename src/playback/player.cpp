@@ -3,10 +3,13 @@
 #include "library/library.h"
 #include "library/song.h"
 
+#include <QDebug>
 #include <QRandomGenerator>
+#include <QStringList>
 #include <QUrl>
 
 #include <gst/gst.h>
+#include <gst/pbutils/missing-plugins.h>
 
 Player::Player(QObject *parent) : QObject(parent)
 {
@@ -137,6 +140,7 @@ void Player::loadCurrent()
     }
 
     m_error.clear();
+    m_missingPlugins.clear();
     emit errorStringChanged();
 
     m_duration = song->duration();
@@ -264,8 +268,10 @@ void Player::poll()
     if (!m_bus)
         return;
 
-    const GstMessageType wanted =
-        GstMessageType(GST_MESSAGE_EOS | GST_MESSAGE_ERROR | GST_MESSAGE_DURATION_CHANGED);
+    const GstMessageType wanted = GstMessageType(GST_MESSAGE_EOS | GST_MESSAGE_ERROR
+                                                 | GST_MESSAGE_WARNING
+                                                 | GST_MESSAGE_DURATION_CHANGED
+                                                 | GST_MESSAGE_ELEMENT);
     while (GstMessage *message = gst_bus_pop_filtered(m_bus, wanted)) {
         switch (GST_MESSAGE_TYPE(message)) {
         case GST_MESSAGE_EOS:
@@ -274,11 +280,70 @@ void Player::poll()
         case GST_MESSAGE_DURATION_CHANGED:
             updateDuration();
             break;
+        case GST_MESSAGE_ELEMENT: {
+            // decodebin posts one of these per missing codec before the fatal
+            // error. Keep the human description so the error log can name it.
+            if (gst_is_missing_plugin_message(message)) {
+                gchar *description = gst_missing_plugin_message_get_description(message);
+                gchar *installer = gst_missing_plugin_message_get_installer_detail(message);
+                const QString text = description ? QString::fromUtf8(description)
+                                                 : QStringLiteral("unknown plug-in");
+                if (!m_missingPlugins.contains(text)) {
+                    if (!m_missingPlugins.isEmpty())
+                        m_missingPlugins += QStringLiteral(", ");
+                    m_missingPlugins += text;
+                }
+                qWarning().noquote() << QStringLiteral("GStreamer missing plug-in: %1\n"
+                                                       "  file: %2\n"
+                                                       "  install detail: %3")
+                                            .arg(text, currentSong() ? currentSong()->filePath() : QString(),
+                                                 installer ? QString::fromUtf8(installer) : QString());
+                g_free(description);
+                g_free(installer);
+            }
+            break;
+        }
+        case GST_MESSAGE_WARNING: {
+            GError *warning = nullptr;
+            gchar *debug = nullptr;
+            gst_message_parse_warning(message, &warning, &debug);
+            qWarning().noquote() << QStringLiteral("GStreamer warning: %1\n"
+                                                   "  file: %2\n"
+                                                   "  debug: %3")
+                                        .arg(warning ? QString::fromUtf8(warning->message)
+                                                     : QStringLiteral("unknown warning"),
+                                             currentSong() ? currentSong()->filePath() : QString(),
+                                             debug ? QString::fromUtf8(debug).trimmed() : QString());
+            if (warning)
+                g_error_free(warning);
+            g_free(debug);
+            break;
+        }
         case GST_MESSAGE_ERROR: {
             GError *error = nullptr;
             gchar *debug = nullptr;
             gst_message_parse_error(message, &error, &debug);
-            m_error = error ? QString::fromUtf8(error->message) : QStringLiteral("Playback error");
+
+            const QString errorText =
+                error ? QString::fromUtf8(error->message) : QStringLiteral("Playback error");
+            const QString file = currentSong() ? currentSong()->filePath() : QString();
+
+            m_error = m_missingPlugins.isEmpty()
+                          ? errorText
+                          : QStringLiteral("%1 (%2)").arg(errorText, m_missingPlugins);
+
+            QStringList details;
+            details << QStringLiteral("Playback failed: %1").arg(errorText);
+            details << QStringLiteral("  file: %1").arg(file);
+            if (!m_missingPlugins.isEmpty())
+                details << QStringLiteral("  missing plug-in: %1").arg(m_missingPlugins);
+            if (debug) {
+                const QString debugText = QString::fromUtf8(debug).trimmed();
+                if (!debugText.isEmpty())
+                    details << QStringLiteral("  GStreamer debug: %1").arg(debugText);
+            }
+            qWarning().noquote() << details.join(QLatin1Char('\n'));
+
             if (error)
                 g_error_free(error);
             g_free(debug);

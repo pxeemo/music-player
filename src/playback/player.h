@@ -114,4 +114,6 @@ class Player : public QObject {
     qreal m_duration = 0.0;
     qreal m_volume = 1.0;
     QString m_error;
+    // Human-readable descriptions of missing-decoder messages seen on the bus.
+    QString m_missingPlugins;
 };
