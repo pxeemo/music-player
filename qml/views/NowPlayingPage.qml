@@ -27,6 +27,13 @@ Item {
 
     readonly property real sideWidth: Math.min(380, layout.width * 0.5)
     readonly property bool repeatActive: Player.repeatMode !== Player.RepeatOff
+    readonly property var lyricsDocument: page.song ? page.song.document : null
+    // Names the kind of sync the current document actually has.
+    readonly property string lyricsTitle: {
+        if (!lyricsDocument || !lyricsDocument.timed)
+            return "Lyrics";
+        return lyricsDocument.karaoke ? "Karaoke Lyrics" : "Synced Lyrics";
+    }
 
     Behavior on lyricsFrac {
         NumberAnimation {
@@ -424,7 +431,7 @@ Item {
                 anchors.top: parent.top
                 color: "#7d7d88"
                 font.pixelSize: 13
-                text: page.showRaw ? "Lyrics \u00b7 raw" : "Lyrics"
+                text: page.lyricsTitle + (page.showRaw ? " \u00b7 raw" : "")
             }
 
             LyricsView {

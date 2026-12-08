@@ -253,6 +253,8 @@ LyricRow *LyricsDocument::addRow(LyricRow::Kind kind, const QString &text, const
                              activeEndMs, groupStart, std::move(timed), this);
     if (activeStartMs >= 0)
         m_timed = true;
+    if (timed.karaoke)
+        m_karaoke = true;
     m_rows.append(row);
     return row;
 }
@@ -270,6 +272,7 @@ void LyricsDocument::rebuild()
     qDeleteAll(m_rows);
     m_rows.clear();
     m_timed = false;
+    m_karaoke = false;
 
     // First pass: one active window per element, so an untimed end can borrow
     // the next element's start.

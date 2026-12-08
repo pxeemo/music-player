@@ -38,12 +38,21 @@ Item {
     readonly property real lineSize: Math.max(20, Math.min(32, width * 0.075))
 
     property real sizeReduce: 0.94           // how much smaller the unsung line gets
+    // Opacity of a timed row that is not the current one. Shared with
+    // KaraokeLine, so a line-level row fades exactly like a synced one.
+    property real inactiveDim: 0.6
+    // Untimed lyrics are read like a block of text rather than a lyric sheet,
+    // so they use a much smaller font and tighter spacing than the synced rows.
+    property real untimedScale: 0.55
+    property real untimedLineGap: 6
 
     onFirstActiveRowChanged: if (root.firstActiveRow >= 0)
         scroller.centerOn(root.firstActiveRow)
 
-    // Colour of one plain row, by kind and whether it is the current line. With
-    // no timing at all every line is simply normal text.
+    // Colour of one plain row, by kind and whether it has been reached. A
+    // finished line keeps the full-strength colour and only loses opacity, so
+    // past and active lines read the same, like a karaoke line. With no timing
+    // at all every line is simply normal text.
     function rowColor(item) {
         var row = item.modelData;
         if (row.isSection || row.isInstrumental)
@@ -53,7 +62,7 @@ Item {
                 return "#c9c9d2";
             return "#8b8b96";
         }
-        if (item.active) {
+        if (item.active || item.sung) {
             if (row.isMain)
                 return "#ffffff";
             if (row.isBackground)
@@ -126,8 +135,21 @@ Item {
                     required property var modelData
 
                     readonly property bool active: root.timed && modelData.activeStartMs >= 0 && root.effectivePositionMs >= modelData.activeStartMs && (modelData.activeEndMs < 0 || root.effectivePositionMs < modelData.activeEndMs)
-                    readonly property real textSize: modelData.isMain ? root.lineSize : (modelData.isSection ? root.lineSize * 0.6 : (modelData.isInstrumental ? root.lineSize * 0.62 : root.lineSize * 0.7))
-                    readonly property real topGap: modelData.groupStart ? 18 : 4
+                    // The line has finished: keep its full colour but let it fade,
+                    // the way a fully sung karaoke line does.
+                    readonly property bool sung: root.timed && modelData.activeStartMs >= 0 && modelData.activeEndMs >= 0 && root.effectivePositionMs >= modelData.activeEndMs
+                    // Untimed rows (and structural markers) never take part in
+                    // the active/unsung fade.
+                    readonly property bool fades: root.timed && modelData.activeStartMs >= 0
+                        && (modelData.isMain || modelData.isBackground || modelData.isTranslation)
+                    readonly property bool untimedLyric: modelData.activeStartMs < 0
+                        && (modelData.isMain || modelData.isBackground || modelData.isTranslation)
+                    readonly property real textSize: {
+                        var size = modelData.isMain ? root.lineSize : (modelData.isSection ? root.lineSize * 0.6 : (modelData.isInstrumental ? root.lineSize * 0.62 : root.lineSize * 0.7));
+                        return untimedLyric ? size * root.untimedScale : size;
+                    }
+                    readonly property real topGap: untimedLyric ? root.untimedLineGap
+                        : (modelData.groupStart ? 18 : 4)
 
                     height: topGap + (modelData.karaoke ? karaokeLine.height : label.height)
                     width: scroller.width
@@ -136,6 +158,7 @@ Item {
                         id: label
 
                         color: root.rowColor(rowItem)
+                        opacity: rowItem.fades && !rowItem.active ? root.inactiveDim : 1.0
                         font.italic: rowItem.modelData.isTranslation
                         font.pixelSize: rowItem.textSize
                         font.weight: rowItem.modelData.isMain ? Font.DemiBold : Font.Normal
@@ -157,6 +180,13 @@ Item {
                             }
                         }
 
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: root.transitionDuration
+                                easing.type: root.transitionTiming
+                            }
+                        }
+
                         Behavior on scale {
                             NumberAnimation {
                                 duration: root.transitionDuration
@@ -170,6 +200,7 @@ Item {
 
                         width: rowItem.width
                         active: rowItem.active
+                        inactiveDim: root.inactiveDim
                         alignEnd: rowItem.modelData.alignEnd
                         lineEnd: rowItem.modelData.lineEnd
                         lineStart: rowItem.modelData.lineStart

@@ -179,6 +179,9 @@ class LyricsDocument : public QObject {
     Q_PROPERTY(bool empty READ empty NOTIFY rowsChanged)
     /// True when at least one row carries timing (so the view may highlight).
     Q_PROPERTY(bool timed READ timed NOTIFY rowsChanged)
+    /// True when at least one row has word- or syllable-level timing, so the
+    /// document is rendered by the karaoke view rather than line-level fades.
+    Q_PROPERTY(bool karaoke READ karaoke NOTIFY rowsChanged)
     /// Human-readable dump of the structured model, for debugging a parser.
     Q_PROPERTY(QString debugText READ debugText NOTIFY rowsChanged)
 
@@ -193,6 +196,7 @@ class LyricsDocument : public QObject {
     int rowCount() const { return m_rows.size(); }
     bool empty() const { return m_rows.isEmpty(); }
     bool timed() const { return m_timed; }
+    bool karaoke() const { return m_karaoke; }
     QString debugText() const;
 
     /// Index of the first row being sung at `positionMs`, or -1. Rows are in
@@ -212,5 +216,6 @@ class LyricsDocument : public QObject {
     lyrics::Lyrics m_lyrics;
     bool m_hasLyrics = false;
     bool m_timed = false;
+    bool m_karaoke = false;
     QList<LyricRow *> m_rows;
 };
