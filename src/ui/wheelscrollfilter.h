@@ -66,7 +66,7 @@ class WheelScrollFilter : public QObject {
     // pause instead.
     void beginGesture(const QWheelEvent &wheel, QQuickWindow *window, qint64 time);
     void remember(const QWheelEvent &wheel, qint64 time, const QPoint &pixel, const QPoint &angle);
-    void endGesture(bool nativeMomentum);
+    void endGesture(bool nativeMomentum, qint64 endTime = 0);
     void endIdleGesture();
     void captureCandidates();
     void collectCandidates(QQuickItem *item);
@@ -88,6 +88,9 @@ class WheelScrollFilter : public QObject {
     // the measured velocity back into content pixels.
     bool m_pixelPath = true;
     bool m_scrolling = false;
+    // True once the gesture has real scroll phases (Begin/Update/End). Those
+    // compositors will send a real end, so pauses mid-gesture must not end it.
+    bool m_phased = false;
     // Set when an idle end had to be faked. The compositor may still be in the
     // same gesture, so the next update needs a fresh ScrollBegin first.
     bool m_reopenGesture = false;

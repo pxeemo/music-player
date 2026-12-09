@@ -111,7 +111,8 @@ bool WheelScrollFilter::eventFilter(QObject *watched, QEvent *event)
                 m_window = window;
                 m_position = wheel->position();
                 m_lastWheel.reset(wheel->clone());
-                m_idleTimer.start();
+                if (!m_phased)
+                    m_idleTimer.start();
             } else {
                 beginGesture(*wheel, window, time);
                 captureAfterSend = true;
@@ -171,12 +172,12 @@ bool WheelScrollFilter::eventFilter(QObject *watched, QEvent *event)
     // end always finishes the drag before the flick takes over.
     if (gesture) {
         if (wheel->phase() == Qt::ScrollEnd) {
-            endGesture(false);
+            endGesture(false, eventTime(*wheel));
         } else if (wheel->phase() == Qt::ScrollMomentum) {
             // The platform is already supplying inertia (macOS); adding our
             // own flick on top would double it.
-            endGesture(true);
-        } else if (m_scrolling) {
+            endGesture(true, eventTime(*wheel));
+        } else if (m_scrolling && !m_phased) {
             m_idleTimer.start();
         }
     }
@@ -199,7 +200,14 @@ void WheelScrollFilter::beginGesture(const QWheelEvent &wheel, QQuickWindow *win
     m_lastWheel.reset(wheel.clone());
     m_history.clear();
     m_history.push_back({time, QPoint(), QPoint()});
-    m_idleTimer.start();
+    // Phased gestures end with a real ScrollEnd. Only gesture streams that
+    // have no phases at all need the idle timeout as a fallback; otherwise a
+    // pause with the fingers still down would launch a bogus flick.
+    m_phased = wheel.phase() != Qt::NoScrollPhase;
+    if (m_phased)
+        m_idleTimer.stop();
+    else
+        m_idleTimer.start();
 }
 
 void WheelScrollFilter::remember(const QWheelEvent &wheel, qint64 time, const QPoint &pixel,
@@ -215,7 +223,7 @@ void WheelScrollFilter::remember(const QWheelEvent &wheel, qint64 time, const QP
     m_history.push_back({time, pixel, angle});
 }
 
-void WheelScrollFilter::endGesture(bool nativeMomentum)
+void WheelScrollFilter::endGesture(bool nativeMomentum, qint64 endTime)
 {
     m_idleTimer.stop();
     if (!m_scrolling)
@@ -228,7 +236,11 @@ void WheelScrollFilter::endGesture(bool nativeMomentum)
 
     qreal velocityX = 0;
     qreal velocityY = 0;
-    if (m_history.size() >= 2) {
+    // A real End can arrive long after the last movement if the fingers were
+    // resting on the touchpad. In that case there is nothing to throw.
+    const bool paused =
+        endTime > 0 && !m_history.empty() && endTime - m_history.back().time > kVelocityWindowMs;
+    if (m_history.size() >= 2 && !paused) {
         const qint64 now = m_history.back().time;
         const qint64 span = now - m_history.front().time;
         if (span > 0) {
@@ -250,8 +262,8 @@ void WheelScrollFilter::endGesture(bool nativeMomentum)
     }
 
     if (m_debug) {
-        std::fprintf(stderr, "wheel: release pixelPath=%d samples=%zu v=(%.0f,%.0f)\n",
-                     int(pixelPath), m_history.size(), velocityX, velocityY);
+        std::fprintf(stderr, "wheel: release pixelPath=%d samples=%zu paused=%d v=(%.0f,%.0f)\n",
+                     int(pixelPath), m_history.size(), int(paused), velocityX, velocityY);
     }
 
     m_window = nullptr;
@@ -325,7 +337,9 @@ void WheelScrollFilter::collectCandidates(QQuickItem *item)
 
 void WheelScrollFilter::endIdleGesture()
 {
-    if (!m_scrolling || !m_window || !m_lastWheel)
+    // Phased streams always end with a real ScrollEnd; a pause does not end
+    // the gesture, so never fake one for them.
+    if (m_phased || !m_scrolling || !m_window || !m_lastWheel)
         return;
 
     // Some compositors end a touchpad gesture without wl_pointer.axis_stop, so
