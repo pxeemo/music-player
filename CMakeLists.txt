@@ -23,6 +23,8 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(karaoke
     src/main.cpp
+    src/ui/wheelscrollfilter.h
+    src/ui/wheelscrollfilter.cpp
 )
 
 # KaraokeLine's GPU sweep, compiled to .qsb at build time. The sources live next
