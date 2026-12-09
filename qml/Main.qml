@@ -78,8 +78,9 @@ ApplicationWindow {
         onActivated: Player.toggle()
     }
 
+    // Seeking repeats while the key is held; changing tracks does not, so the
+    // Ctrl combinations below keep their auto-repeat off.
     Shortcut {
-        autoRepeat: false
         enabled: Player.duration > 0
         sequence: "Left"
 
@@ -87,7 +88,6 @@ ApplicationWindow {
     }
 
     Shortcut {
-        autoRepeat: false
         enabled: Player.duration > 0
         sequence: "Right"
 
