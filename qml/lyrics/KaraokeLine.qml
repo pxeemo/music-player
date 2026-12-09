@@ -35,6 +35,8 @@ Item {
     // Align the line to the reading end (right for LTR, left for RTL), used to
     // put different singers on opposite sides.
     property bool alignEnd: false
+    // How far, in pixels, a word rises as it is sung.
+    property real liftDistance: 2
 
     // ---- appearance (all adjustable from QML) ----------------------------
     property color baseColor: "#9b9ba4"      // not sung yet
@@ -58,9 +60,10 @@ Item {
     readonly property real readingWidth: computeReadingWidth()
 
     // ---- animated state ---------------------------------------------------
-    // These flip the instant `active` changes; the Behaviors below tween them,
-    // so a line fades up and grows when it starts being sung, then fades back
-    // down and shrinks once the next line takes over - no colour or size snap.
+    // These flip the instant `active` changes. Scale is tweened both ways; the
+    // dim tween is armed only while a line is current, so a new line snaps to
+    // full strength straight away and then fades back down as the next one
+    // takes over.
     property real inactiveDim: 0.6
     property real dim: active ? 1.0 : inactiveDim
 
@@ -68,6 +71,7 @@ Item {
     transformOrigin: root.alignEnd !== root.rtl ? Item.Right : Item.Left
 
     Behavior on dim {
+        enabled: root.active
         NumberAnimation {
             duration: root.transitionDuration
             easing.type: root.transitionTiming
@@ -88,7 +92,9 @@ Item {
     Item {
         id: textItem
 
-        height: flow.height + 2 * root.pad
+        // A sung word rises by `liftDistance`, so leave that much room above the
+        // flow; otherwise the ShaderEffectSource below would clip the glyphs.
+        height: flow.height + 2 * root.pad + root.liftDistance
         width: root.width
 
         WordFlow {
@@ -97,7 +103,7 @@ Item {
             width: root.width - 2 * root.pad
             wordSpacing: root.wordSpacing
             x: root.pad
-            y: root.pad
+            y: root.pad + root.liftDistance
 
             // WordFlow does the alignment itself, per wrapped row, so the line
             // is never offset here as well - offsetting on top of it would push
@@ -149,6 +155,38 @@ Item {
                         + (continuesNext && joins ? "\u200D" : "")
                     width: Math.min(flow.width, implicitWidth)
                     wrapMode: Text.WrapAnywhere
+
+                    // Find the beginning of the complete word, including preceding syllables.
+                    readonly property real wordStart: {
+                        var i = index;
+                        while (i > 0 && root.words[i].continues === true)
+                            --i;
+                        return root.words[i].start;
+                    }
+
+                    // Find the end of the complete word, including following syllables.
+                    readonly property real wordEnd: {
+                        var i = index;
+                        while (i + 1 < root.words.length
+                               && root.words[i + 1].continues === true)
+                            ++i;
+                        return root.words[i].end;
+                    }
+
+                    // All syllables of the same word share this progress.
+                    readonly property real liftProgress: {
+                        var duration = wordEnd - wordStart;
+                        if (duration <= 0)
+                            return root.position >= wordEnd ? 1 : 0;
+
+                        return Math.max(0, Math.min(1, (root.position - wordStart) / duration));
+                    }
+
+                    readonly property real lift: -root.liftDistance * liftProgress
+
+                    transform: Translate {
+                        y: wordText.lift
+                    }
                 }
             }
         }
@@ -181,6 +219,11 @@ Item {
                 width: wordItem ? wordItem.width : 0
                 x: flow.x + (wordItem ? wordItem.x : 0)
                 y: flow.y + (wordItem ? wordItem.y : 0)
+                // Follow the word as it lifts, so the shader samples the
+                // reading-order coordinate at the glyph's new position.
+                transform: Translate {
+                    y: wordItem ? wordItem.lift : 0
+                }
 
                 gradient: Gradient {
                     orientation: Gradient.Horizontal

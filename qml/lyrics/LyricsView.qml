@@ -134,10 +134,13 @@ Item {
                     required property int index
                     required property var modelData
 
-                    readonly property bool active: root.timed && modelData.activeStartMs >= 0 && root.effectivePositionMs >= modelData.activeStartMs && (modelData.activeEndMs < 0 || root.effectivePositionMs < modelData.activeEndMs)
+                    readonly property bool active: root.timed && modelData.activeStartMs >= 0
+                        && root.effectivePositionMs >= modelData.activeStartMs
+                        && (modelData.activeEndMs < 0 || root.effectivePositionMs < modelData.activeEndMs)
                     // The line has finished: keep its full colour but let it fade,
                     // the way a fully sung karaoke line does.
-                    readonly property bool sung: root.timed && modelData.activeStartMs >= 0 && modelData.activeEndMs >= 0 && root.effectivePositionMs >= modelData.activeEndMs
+                    readonly property bool sung: root.timed && modelData.activeStartMs >= 0
+                        && modelData.activeEndMs >= 0 && root.effectivePositionMs >= modelData.activeEndMs
                     // Untimed rows (and structural markers) never take part in
                     // the active/unsung fade.
                     readonly property bool fades: root.timed && modelData.activeStartMs >= 0
