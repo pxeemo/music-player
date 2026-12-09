@@ -11,6 +11,8 @@ ApplicationWindow {
     id: window
     flags:  Qt.WindowSystemMenuHint | Qt.WindowMinimizeButtonHint
     readonly property bool miniVisible: Player.currentSong !== null && stack.depth === 1
+    // Seconds moved by the left/right arrow keys.
+    property int seekStep: 5
     
     color: "#08080c"
     height: screen.height * 0.8
@@ -20,8 +22,12 @@ ApplicationWindow {
 
     Component.onCompleted: MusicLibrary.scan()
 
-    
-
+    // Arrow keys seek; keep the target inside the song.
+    function seekBy(seconds) {
+        if (Player.duration <= 0)
+            return;
+        Player.seek(Math.max(0, Math.min(Player.duration, Player.position + seconds)));
+    }
 
     Item {
         anchors.fill: parent
@@ -64,10 +70,53 @@ ApplicationWindow {
         }
     }
 
+    // Playback keys work anywhere in the window. A focused text field gets
+    // first claim on them from Qt, so typing in the search box is unaffected.
     Shortcut {
-        enabled: stack.depth > 1
         sequence: "Space"
 
         onActivated: Player.toggle()
+    }
+
+    Shortcut {
+        autoRepeat: false
+        enabled: Player.duration > 0
+        sequence: "Left"
+
+        onActivated: window.seekBy(-window.seekStep)
+    }
+
+    Shortcut {
+        autoRepeat: false
+        enabled: Player.duration > 0
+        sequence: "Right"
+
+        onActivated: window.seekBy(window.seekStep)
+    }
+
+    Shortcut {
+        autoRepeat: false
+        enabled: Player.currentSong !== null
+        sequence: "Ctrl+Left"
+
+        onActivated: Player.previous()
+    }
+
+    Shortcut {
+        autoRepeat: false
+        enabled: Player.currentSong !== null
+        sequence: "Ctrl+Right"
+
+        onActivated: Player.next()
+    }
+
+    // Lyrics only exist on the now-playing screen; L is the mnemonic and does
+    // not clash with anything else in the window.
+    Shortcut {
+        enabled: stack.depth > 1 && stack.currentItem !== null
+            && typeof stack.currentItem.toggleLyrics === "function"
+        sequence: "L"
+
+        onActivated: stack.currentItem.toggleLyrics()
     }
 }
