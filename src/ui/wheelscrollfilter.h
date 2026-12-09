@@ -10,11 +10,13 @@
 // for platforms that send Qt::ScrollMomentum, which Wayland (and X11) never
 // do, so a gesture otherwise stops as soon as the fingers lift.
 //
-// The velocity is measured like Telegram Desktop's kinetic scroller: keep the
-// deltas of the last 150 ms of the gesture and hand their average rate to
-// Flickable's own flick() physics. Both the pixel and the angle channel are
-// tracked, because depending on the compositor and the Qt version Quick may
-// consume either one.
+// The velocity is measured like Telegram Desktop's kinetic scroller: keep a
+// short trailing window of the gesture's deltas and hand their average rate to
+// Flickable's own flick() physics. A short window matters because a touchpad
+// often decelerates for a long time before the fingers lift; averaging too much
+// would launch at the speed of the fast start rather than the slowed tail.
+// Both the pixel and the angle channel are tracked, because depending on the
+// compositor and the Qt version Quick may consume either one.
 //
 // It is installed on the application object, so it sees every wheel event on
 // its way to a quick window, whichever item ends up handling it.

@@ -45,9 +45,14 @@ bool flickableUsesPixel(const QWheelEvent &wheel)
 
 // Smallest speed (px/s) worth flicking at, so a slow nudge does not coast.
 constexpr qreal kMinFlickVelocity = 40.0;
-// Velocity is measured over the trailing window of the gesture, like Telegram
-// Desktop does, so it reflects the speed at release rather than the whole drag.
-constexpr qint64 kVelocityWindowMs = 150;
+// A touchpad gesture often decelerates over more than 150 ms before the
+// fingers lift, so averaging that long keeps the fast start in the estimate
+// and throws much farther than the visible tail speed. A short trailing window
+// tracks the speed the content actually had at release.
+constexpr qint64 kVelocityWindowMs = 60;
+// If a real ScrollEnd arrives this long after the last movement, the fingers
+// were resting on the touchpad and there is nothing to throw.
+constexpr qint64 kPauseTimeoutMs = 150;
 // Compositors normally end a gesture with ScrollEnd; if one does not, end it
 // ourselves after this much silence.
 constexpr int kIdleTimeoutMs = 120;
@@ -239,7 +244,7 @@ void WheelScrollFilter::endGesture(bool nativeMomentum, qint64 endTime)
     // A real End can arrive long after the last movement if the fingers were
     // resting on the touchpad. In that case there is nothing to throw.
     const bool paused =
-        endTime > 0 && !m_history.empty() && endTime - m_history.back().time > kVelocityWindowMs;
+        endTime > 0 && !m_history.empty() && endTime - m_history.back().time > kPauseTimeoutMs;
     if (m_history.size() >= 2 && !paused) {
         const qint64 now = m_history.back().time;
         const qint64 span = now - m_history.front().time;
