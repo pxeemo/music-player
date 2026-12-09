@@ -119,4 +119,12 @@ ApplicationWindow {
 
         onActivated: stack.currentItem.toggleLyrics()
     }
+
+    // Escape mirrors the "‹ Songs" link.
+    Shortcut {
+        enabled: stack.depth > 1
+        sequence: "Escape"
+
+        onActivated: stack.pop()
+    }
 }
