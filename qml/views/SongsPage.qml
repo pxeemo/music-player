@@ -124,6 +124,11 @@ Item {
         model: MusicLibrary.songs
         spacing: 6
 
+        ScrollBar.vertical: ScrollBar {
+            height: 20
+            minimumSize: 0.1
+        }
+
         delegate: Item {
             id: row
 

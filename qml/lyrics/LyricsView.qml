@@ -97,8 +97,6 @@ Item {
         contentWidth: width
         flickableDirection: Flickable.VerticalFlick
 
-        ScrollBar.vertical: ScrollBar {}
-
         onDraggingChanged: if (dragging)
             smoothscrolling.stop()
         onHeightChanged: contentY = Math.min(contentY, Math.max(0, contentHeight - height))
