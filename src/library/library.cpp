@@ -7,6 +7,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 
@@ -69,6 +70,14 @@ MusicLibrary::MusicLibrary(QObject *parent) : QObject(parent)
 
     m_timer.setInterval(0);
     connect(&m_timer, &QTimer::timeout, this, &MusicLibrary::processChunk);
+
+    // A download or a tag editor writes in bursts; wait for the writes to
+    // settle before walking the folder again.
+    m_rescanTimer.setInterval(500);
+    m_rescanTimer.setSingleShot(true);
+    connect(&m_rescanTimer, &QTimer::timeout, this, &MusicLibrary::scan);
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &MusicLibrary::scheduleRescan);
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &MusicLibrary::scheduleRescan);
 }
 
 void MusicLibrary::setSortOrder(SortOrder order)
@@ -91,15 +100,14 @@ void MusicLibrary::setFilterText(const QString &text)
 
 void MusicLibrary::scan()
 {
-    if (m_scanning)
+    if (m_scanning) {
+        // A file changed while the walk was still running. Scan once more when
+        // it finishes, so the change is never missed.
+        m_rescanQueued = true;
         return;
+    }
 
-    qDeleteAll(m_songs);
-    m_songs.clear();
-    m_view.clear();
-    m_pending.clear();
-    m_scanned = 0;
-    emit songsChanged();
+    m_rescanTimer.stop();
 
     QString folder = QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
     if (folder.isEmpty() || !QDir(folder).exists()) {
@@ -111,19 +119,51 @@ void MusicLibrary::scan()
             }
         }
     }
-    m_folder = folder;
-    emit folderChanged();
-
-    if (folder.isEmpty()) {
-        m_total = 0;
-        emit progressChanged();
-        return;
+    if (folder != m_folder) {
+        m_folder = folder;
+        emit folderChanged();
     }
 
-    QDirIterator it(folder, library::audioNameFilters(), QDir::Files | QDir::NoSymLinks,
-                    QDirIterator::Subdirectories);
-    while (it.hasNext())
-        m_pending.append(it.next());
+    m_pending.clear();
+    m_scanPaths.clear();
+    m_scanned = 0;
+    // An initial scan grows the visible list as it goes. A reload keeps the old
+    // list on screen and publishes once at the end, so browsing does not jump.
+    m_reloading = !m_songs.isEmpty();
+
+    // Reuse the Song objects we already have instead of replacing them: Player
+    // holds raw pointers in its queue, so a reload must not delete a song that
+    // is playing or waiting in it. Removed songs are dropped from the list but
+    // stay alive for the same reason.
+    m_songsByPath.clear();
+    for (Song *song : std::as_const(m_songs))
+        m_songsByPath.insert(song->filePath(), song);
+
+    QStringList watchPaths;
+    if (!folder.isEmpty()) {
+        watchPaths.append(folder);
+        QDirIterator dirs(folder, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+                          QDirIterator::Subdirectories);
+        while (dirs.hasNext())
+            watchPaths.append(dirs.next());
+
+        QDirIterator it(folder, library::audioNameFilters(), QDir::Files | QDir::NoSymLinks,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            m_pending.append(path);
+            m_scanPaths.insert(path);
+            watchPaths.append(path);
+        }
+
+        // A directory watch does not report in-place edits, and editing a
+        // sidecar is exactly how lyrics get fixed, so watch those files too.
+        QDirIterator lyrics(folder, library::lyricNameFilters(), QDir::Files | QDir::NoSymLinks,
+                            QDirIterator::Subdirectories);
+        while (lyrics.hasNext())
+            watchPaths.append(lyrics.next());
+    }
+    updateWatches(watchPaths);
 
     m_total = m_pending.size();
     m_scanning = true;
@@ -134,12 +174,38 @@ void MusicLibrary::scan()
     emit scanningChanged();
 
     if (m_pending.isEmpty()) {
-        m_cache.endScan();
-        m_scanning = false;
-        emit scanningChanged();
+        finishScan();
         return;
     }
     m_timer.start();
+}
+
+void MusicLibrary::finishScan()
+{
+    m_timer.stop();
+
+    // Files that disappeared leave the list at the very end, so the view keeps
+    // showing the old contents while a reload is in progress.
+    for (auto it = m_songs.begin(); it != m_songs.end();) {
+        if (m_scanPaths.contains((*it)->filePath()))
+            ++it;
+        else
+            it = m_songs.erase(it);
+    }
+
+    m_songsByPath.clear();
+    m_pending.clear();
+    m_scanPaths.clear();
+    m_cache.endScan();
+    m_scanning = false;
+    m_reloading = false;
+    rebuildView();
+    emit scanningChanged();
+
+    if (m_rescanQueued) {
+        m_rescanQueued = false;
+        m_rescanTimer.start();
+    }
 }
 
 void MusicLibrary::processChunk()
@@ -149,13 +215,16 @@ void MusicLibrary::processChunk()
     int processed = 0;
     while (!m_pending.isEmpty() && processed < chunkSize) {
         const QString path = m_pending.takeFirst();
-        auto *song = new Song(this);
-        // Queued, so a broken cached document is re-read after the current
-        // binding has finished, never inside it.
-        connect(song, &Song::lyricsSourceBroken, this, &MusicLibrary::refreshSong,
-                Qt::QueuedConnection);
+        Song *song = m_songsByPath.take(path);
+        if (!song) {
+            song = new Song(this);
+            // Queued, so a broken cached document is re-read after the current
+            // binding has finished, never inside it.
+            connect(song, &Song::lyricsSourceBroken, this, &MusicLibrary::refreshSong,
+                    Qt::QueuedConnection);
+            m_songs.append(song);
+        }
         library::loadTrack(path, song, &m_cache);
-        m_songs.append(song);
         ++m_scanned;
         ++processed;
     }
@@ -163,18 +232,44 @@ void MusicLibrary::processChunk()
     emit progressChanged();
 
     const bool finished = m_pending.isEmpty();
-    if (finished || m_scanned % 240 == 0) {
+    if (finished) {
+        finishScan();
+        return;
+    }
+    if (m_scanned % 240 == 0 && !m_reloading) {
         // Publish periodically so the list grows while scanning, without
         // rebuilding it once per file.
         rebuildView();
     }
+}
 
-    if (finished) {
-        m_timer.stop();
-        m_cache.endScan();
-        m_scanning = false;
-        emit scanningChanged();
+void MusicLibrary::scheduleRescan()
+{
+    m_rescanTimer.start();
+}
+
+void MusicLibrary::updateWatches(const QStringList &paths)
+{
+    const QSet<QString> wanted(paths.begin(), paths.end());
+    QStringList current = m_watcher.directories();
+    current += m_watcher.files();
+    const QSet<QString> watching(current.begin(), current.end());
+
+    QStringList remove;
+    for (const QString &path : std::as_const(current)) {
+        if (!wanted.contains(path))
+            remove.append(path);
     }
+    if (!remove.isEmpty())
+        m_watcher.removePaths(remove);
+
+    QStringList add;
+    for (const QString &path : paths) {
+        if (!watching.contains(path))
+            add.append(path);
+    }
+    if (!add.isEmpty())
+        m_watcher.addPaths(add);
 }
 
 void MusicLibrary::refreshSong()

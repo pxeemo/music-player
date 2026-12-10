@@ -9,14 +9,22 @@
 // SQLite cache, which returns a file's row while the file is still the one that
 // row was written from, and beginScan()/endScan() drop the rows of files that
 // have gone away.
+//
+// The music folder is watched while the library is open: directory and file
+// events are debounced into a rescan, so downloads and edited tags/lyrics show
+// up without restarting. A rescan reuses the Song objects it already has, which
+// keeps the player's raw queue pointers valid.
 
 #pragma once
 
 #include "librarycache.h"
 #include "song.h"
 
+#include <QFileSystemWatcher>
+#include <QHash>
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -88,10 +96,17 @@ class MusicLibrary : public QObject {
 
   private:
     void processChunk();
+    /// Finishes the current scan: drops songs whose files are gone, closes the
+    /// cache sweep and starts a queued rescan if one arrived mid-scan.
+    void finishScan();
     void rebuildView();
     /// Re-reads a song whose cached lyrics did not read back (see
     /// `Song::lyricsSourceBroken`), replacing the broken row.
     void refreshSong();
+    /// Points the file system watcher at exactly `paths`.
+    void updateWatches(const QStringList &paths);
+    /// Debounces a burst of file system events into one rescan.
+    void scheduleRescan();
 
     static MusicLibrary *s_instance;
 
@@ -100,10 +115,16 @@ class MusicLibrary : public QObject {
     QString m_filter;
     SortOrder m_sortOrder = ModifiedDate;
     QStringList m_pending;
+    QHash<QString, Song *> m_songsByPath; // existing songs, reused by the scan
+    QSet<QString> m_scanPaths;            // every file this scan found
     QString m_folder;
     QTimer m_timer;
+    QTimer m_rescanTimer;
+    QFileSystemWatcher m_watcher;
     library::LibraryCache m_cache; // rows still valid from the last scan
     int m_scanned = 0;
     int m_total = 0;
     bool m_scanning = false;
+    bool m_reloading = false;
+    bool m_rescanQueued = false;
 };

@@ -19,6 +19,9 @@ class LibraryCache;
 /// Name filters for the audio formats the scanner picks up.
 QStringList audioNameFilters();
 
+/// Name filters for sidecar lyric files, used when deciding what to watch.
+QStringList lyricNameFilters();
+
 /// Fills `song` from the file at `path`: tags, duration, artwork and lyrics.
 /// Never throws; missing pieces are simply left empty. When `cache` still holds
 /// the file, everything comes from the row instead of from the file itself -

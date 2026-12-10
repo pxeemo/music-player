@@ -428,6 +428,11 @@ QStringList audioNameFilters()
             "*.OPUS", "*.m4a", "*.M4A",  "*.wav",  "*.WAV", "*.aac", "*.AAC"};
 }
 
+QStringList lyricNameFilters()
+{
+    return {"*.lrc", "*.LRC", "*.ttml", "*.TTML"};
+}
+
 void loadTrack(const QString &path, Song *song, LibraryCache *cache, bool refresh)
 {
     if (!song)

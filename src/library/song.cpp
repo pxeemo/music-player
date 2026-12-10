@@ -14,10 +14,17 @@ void Song::applyPending()
     if (!m_pendingJson.isEmpty()) {
         const QByteArray json = std::move(m_pendingJson);
         m_pendingJson = QByteArray();
-        if (std::optional<lyrics::Lyrics> parsed = lyrics::fromJson(json))
+        // The library rescans on file-system changes and hands back the same
+        // cached bytes for a file that did not change. Rebuilding identical
+        // rows would restart the live lyric animations for no reason.
+        if (json == m_appliedJson)
+            return;
+        if (std::optional<lyrics::Lyrics> parsed = lyrics::fromJson(json)) {
+            m_appliedJson = json;
             m_document->setLyrics(std::move(*parsed));
-        else
+        } else {
             emit lyricsSourceBroken(); // the library re-reads the file
+        }
         return;
     }
     if (m_pendingFromLyrics) {
@@ -37,6 +44,7 @@ void Song::setLyricsDocument(lyrics::Lyrics &&document)
     m_pendingJson = QByteArray();
     m_pendingLyrics = std::move(document);
     m_pendingFromLyrics = true;
+    m_appliedJson.clear(); // a freshly parsed document supersedes any cached JSON
     if (m_document)
         applyPending(); // already showing: publish the new rows at once
 }

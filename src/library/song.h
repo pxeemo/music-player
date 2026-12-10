@@ -103,4 +103,8 @@ class Song : public QObject {
     lyrics::Lyrics m_pendingLyrics;   ///< parsed, not yet flattened
     bool m_pendingFromLyrics = false; ///< true when m_pendingLyrics is the source
     QByteArray m_pendingJson;         ///< cached JSON, not yet parsed
+    /// JSON that produced the current rows. A rescan hands the same cached
+    /// bytes back for an unchanged file; skipping the rebuild then keeps a
+    /// playing song's lyric rows (and their animations) untouched.
+    QByteArray m_appliedJson;
 };
