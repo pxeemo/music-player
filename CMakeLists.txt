@@ -18,6 +18,8 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GST REQUIRED IMPORTED_TARGET gstreamer-1.0 gstreamer-pbutils-1.0)
 pkg_check_modules(TAGLIB REQUIRED IMPORTED_TARGET taglib)
+# Optional: publish the player on the session bus for desktop media controls.
+pkg_check_modules(MPRIS IMPORTED_TARGET mpris-qt6)
 
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -112,3 +114,15 @@ target_link_libraries(karaoke PRIVATE
     PkgConfig::GST
     PkgConfig::TAGLIB
 )
+
+# MPRIS support is a bonus, not a build requirement: without the library the
+# player simply does not appear in desktop media controls.
+if(MPRIS_FOUND)
+    find_package(Qt6 REQUIRED COMPONENTS DBus)
+    target_sources(karaoke PRIVATE
+        src/playback/mprisbridge.h
+        src/playback/mprisbridge.cpp
+    )
+    target_link_libraries(karaoke PRIVATE Qt6::DBus PkgConfig::MPRIS)
+    target_compile_definitions(karaoke PRIVATE KARAOKE_HAVE_MPRIS)
+endif()

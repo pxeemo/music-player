@@ -126,6 +126,7 @@ void Player::playAt(int queueIndex)
     if (queueIndex < 0 || queueIndex >= m_queue.size())
         return;
     m_index = queueIndex;
+    setStopped(false);
     emit currentIndexChanged();
     emit currentSongChanged();
     loadCurrent();
@@ -176,15 +177,44 @@ void Player::setPlaying(bool playing)
 {
     if (m_queue.isEmpty() || m_index < 0)
         return;
+    if (playing)
+        setStopped(false);
     m_playing = playing;
     if (m_playbin)
         gst_element_set_state(m_playbin, playing ? GST_STATE_PLAYING : GST_STATE_PAUSED);
     emit playingChanged();
 }
 
+void Player::setStopped(bool stopped)
+{
+    if (m_stopped == stopped)
+        return;
+    m_stopped = stopped;
+    emit stoppedChanged();
+}
+
 void Player::toggle()
 {
     setPlaying(!m_playing);
+}
+
+void Player::play()
+{
+    if (!m_playing)
+        setPlaying(true);
+}
+
+void Player::pause()
+{
+    if (m_playing)
+        setPlaying(false);
+}
+
+void Player::stop()
+{
+    setStopped(true);
+    setPlaying(false);
+    seek(0.0);
 }
 
 void Player::advance(bool automatic)
@@ -208,8 +238,12 @@ void Player::advance(bool automatic)
         if (m_repeat == RepeatAll) {
             next = 0;
         } else {
-            if (automatic)
+            if (automatic) {
+                // Nothing follows: the queue is over, so report Stopped rather
+                // than a pause at the very end of the last track.
+                setStopped(true);
                 setPlaying(false);
+            }
             return;
         }
     }
@@ -254,7 +288,14 @@ void Player::seek(qreal seconds)
 
 void Player::cycleRepeat()
 {
-    m_repeat = RepeatMode((m_repeat + 1) % 3);
+    setRepeatMode(RepeatMode((m_repeat + 1) % 3));
+}
+
+void Player::setRepeatMode(RepeatMode mode)
+{
+    if (m_repeat == mode)
+        return;
+    m_repeat = mode;
     emit repeatModeChanged();
 }
 
@@ -268,10 +309,9 @@ void Player::poll()
     if (!m_bus)
         return;
 
-    const GstMessageType wanted = GstMessageType(GST_MESSAGE_EOS | GST_MESSAGE_ERROR
-                                                 | GST_MESSAGE_WARNING
-                                                 | GST_MESSAGE_DURATION_CHANGED
-                                                 | GST_MESSAGE_ELEMENT);
+    const GstMessageType wanted =
+        GstMessageType(GST_MESSAGE_EOS | GST_MESSAGE_ERROR | GST_MESSAGE_WARNING |
+                       GST_MESSAGE_DURATION_CHANGED | GST_MESSAGE_ELEMENT);
     while (GstMessage *message = gst_bus_pop_filtered(m_bus, wanted)) {
         switch (GST_MESSAGE_TYPE(message)) {
         case GST_MESSAGE_EOS:
@@ -293,11 +333,12 @@ void Player::poll()
                         m_missingPlugins += QStringLiteral(", ");
                     m_missingPlugins += text;
                 }
-                qWarning().noquote() << QStringLiteral("GStreamer missing plug-in: %1\n"
-                                                       "  file: %2\n"
-                                                       "  install detail: %3")
-                                            .arg(text, currentSong() ? currentSong()->filePath() : QString(),
-                                                 installer ? QString::fromUtf8(installer) : QString());
+                qWarning().noquote()
+                    << QStringLiteral("GStreamer missing plug-in: %1\n"
+                                      "  file: %2\n"
+                                      "  install detail: %3")
+                           .arg(text, currentSong() ? currentSong()->filePath() : QString(),
+                                installer ? QString::fromUtf8(installer) : QString());
                 g_free(description);
                 g_free(installer);
             }
@@ -313,7 +354,8 @@ void Player::poll()
                                         .arg(warning ? QString::fromUtf8(warning->message)
                                                      : QStringLiteral("unknown warning"),
                                              currentSong() ? currentSong()->filePath() : QString(),
-                                             debug ? QString::fromUtf8(debug).trimmed() : QString());
+                                             debug ? QString::fromUtf8(debug).trimmed()
+                                                   : QString());
             if (warning)
                 g_error_free(warning);
             g_free(debug);

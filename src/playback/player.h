@@ -51,6 +51,9 @@ class Player : public QObject {
     ~Player() override;
 
     bool playing() const { return m_playing; }
+    /// True after an explicit stop (or the end of the queue), until playback
+    /// starts again. Remotes distinguish it from a pause to report "Stopped".
+    bool stopped() const { return m_stopped; }
     qreal position() const { return m_position; }
     qreal duration() const { return m_duration; }
     qreal volume() const { return m_volume; }
@@ -71,14 +74,21 @@ class Player : public QObject {
     /// Plays an entry of the current queue.
     Q_INVOKABLE void playQueueIndex(int queueIndex);
     Q_INVOKABLE void toggle();
+    Q_INVOKABLE void play();
+    Q_INVOKABLE void pause();
+    Q_INVOKABLE void stop();
     Q_INVOKABLE void next();
     Q_INVOKABLE void previous();
     Q_INVOKABLE void seek(qreal seconds);
     Q_INVOKABLE void cycleRepeat();
     Q_INVOKABLE void toggleShuffle();
+    /// Sets the repeat behaviour directly, for remotes that speak in modes
+    /// (MPRIS LoopStatus) instead of cycling.
+    void setRepeatMode(RepeatMode mode);
 
   signals:
     void playingChanged();
+    void stoppedChanged();
     void positionChanged();
     void durationChanged();
     void volumeChanged();
@@ -91,6 +101,7 @@ class Player : public QObject {
 
   private:
     void setPlaying(bool playing);
+    void setStopped(bool stopped);
     void playAt(int queueIndex);
     void loadCurrent();
     void stopInternal();
@@ -110,6 +121,7 @@ class Player : public QObject {
     RepeatMode m_repeat = RepeatOff;
     bool m_shuffle = false;
     bool m_playing = false;
+    bool m_stopped = false;
     qreal m_position = 0.0;
     qreal m_duration = 0.0;
     qreal m_volume = 1.0;
