@@ -23,6 +23,31 @@ qint64 timingEnd(const lyrics::OptionalTiming &timing)
     return (timing && timing->end) ? toMs(*timing->end) : -1;
 }
 
+/// True when the text contains a strongly directional character, so the first
+/// strong character can decide the word's direction. A word made only of
+/// numbers or punctuation takes the line's direction instead.
+bool hasStrongDirection(const QString &text)
+{
+    for (const QChar character : text) {
+        switch (character.direction()) {
+        case QChar::DirL:
+        case QChar::DirR:
+        case QChar::DirAL:
+            return true;
+        default:
+            break;
+        }
+    }
+    return false;
+}
+
+bool wordIsRtl(const QString &text, bool lineRtl)
+{
+    if (!hasStrongDirection(text))
+        return lineRtl;
+    return lyrics::textDirection(text) == lyrics::TextDirection::Rtl;
+}
+
 /// True when every syllable of a word carries its own start, so the sweep can
 /// follow the syllable timing instead of drifting evenly across the word.
 bool syllablesAreTimed(const lyrics::Word &word)
@@ -38,7 +63,7 @@ bool syllablesAreTimed(const lyrics::Word &word)
 /// Appends one fragment per syllable of `word`, bounded by the word's own
 /// [start, end] and kept monotonic. Only the first syllable starts a word.
 void appendSyllables(LyricRow::Timed &timed, const lyrics::Word &word, qint64 wordStart,
-                     qint64 wordEnd)
+                     qint64 wordEnd, bool rtl)
 {
     const qsizetype count = static_cast<qsizetype>(word.syllables.size());
     QVector<qint64> starts(count, -1);
@@ -70,7 +95,7 @@ void appendSyllables(LyricRow::Timed &timed, const lyrics::Word &word, qint64 wo
             end = wordEnd; // close the word exactly
 
         timed.words.append(LyricRow::WordSpec{word.syllables[static_cast<std::size_t>(i)].text,
-                                              start / 1000.0, end / 1000.0, i > 0});
+                                              start / 1000.0, end / 1000.0, i > 0, rtl});
         previous = end;
     }
 }
@@ -142,6 +167,8 @@ LyricRow::Timed buildTimed(const lyrics::Vocal &vocal, qint64 lineStartMs, qint6
             end[i] = start[i];
     }
 
+    const bool lineRtl = lyrics::textDirection(vocal.text) == lyrics::TextDirection::Rtl;
+
     LyricRow::Timed timed;
     timed.karaoke = true;
     timed.lineStart = lineStart / 1000.0;
@@ -149,12 +176,13 @@ LyricRow::Timed buildTimed(const lyrics::Vocal &vocal, qint64 lineStartMs, qint6
     timed.words.reserve(count * 2);
     for (qsizetype i = 0; i < count; ++i) {
         const lyrics::Word &word = vocal.words[static_cast<std::size_t>(i)];
+        const bool rtl = wordIsRtl(word.text, lineRtl);
         if (syllablesAreTimed(word)) {
-            appendSyllables(timed, word, start[i], end[i]);
+            appendSyllables(timed, word, start[i], end[i], rtl);
             continue;
         }
         timed.words.append(
-            LyricRow::WordSpec{word.text, start[i] / 1000.0, end[i] / 1000.0, false});
+            LyricRow::WordSpec{word.text, start[i] / 1000.0, end[i] / 1000.0, false, rtl});
     }
     return timed;
 }
@@ -207,8 +235,10 @@ struct Window {
 // TimedWord
 // ---------------------------------------------------------------------------
 
-TimedWord::TimedWord(QString text, qreal start, qreal end, bool continues, QObject *parent)
-    : QObject(parent), m_text(std::move(text)), m_start(start), m_end(end), m_continues(continues)
+TimedWord::TimedWord(QString text, qreal start, qreal end, bool continues, bool rtl,
+                     QObject *parent)
+    : QObject(parent), m_text(std::move(text)), m_start(start), m_end(end), m_continues(continues),
+      m_rtl(rtl)
 {}
 
 // ---------------------------------------------------------------------------
@@ -226,7 +256,8 @@ LyricRow::LyricRow(Kind kind, QString text, QString agentName, bool agentIsGroup
     m_isRtl = lyrics::textDirection(m_text) == lyrics::TextDirection::Rtl;
     m_words.reserve(timed.words.size());
     for (const WordSpec &spec : timed.words)
-        m_words.append(new TimedWord(spec.text, spec.start, spec.end, spec.continues, this));
+        m_words.append(
+            new TimedWord(spec.text, spec.start, spec.end, spec.continues, spec.rtl, this));
 }
 
 // ---------------------------------------------------------------------------

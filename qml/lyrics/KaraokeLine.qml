@@ -126,6 +126,9 @@ Item {
                     // its timing; WordFlow glues it to the word before it, so it
                     // is drawn flush with no gap.
                     property bool continues: modelData.continues
+                    // WordFlow uses this to keep an English phrase in its own
+                    // order inside a right-to-left line.
+                    property bool fragmentRtl: modelData.rtl
 
                     // True when the next fragment is a syllable of this one, so
                     // this text ends with a joiner. Read from the model rather
@@ -225,16 +228,19 @@ Item {
                     y: wordItem ? wordItem.lift : 0
                 }
 
+                // The word's own reading direction decides which end of its
+                // box is the start of the sweep. An English word keeps its
+                // left-to-right gradient even inside an RTL line.
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
 
                     GradientStop {
-                        color: Qt.rgba(coord.span[root.rtl ? 1 : 0], 0, 0, 1)
+                        color: Qt.rgba(coord.span[coord.modelData.rtl ? 1 : 0], 0, 0, 1)
                         position: 0.0
                     }
 
                     GradientStop {
-                        color: Qt.rgba(coord.span[root.rtl ? 0 : 1], 0, 0, 1)
+                        color: Qt.rgba(coord.span[coord.modelData.rtl ? 0 : 1], 0, 0, 1)
                         position: 1.0
                     }
                 }

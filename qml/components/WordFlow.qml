@@ -61,6 +61,69 @@ Item {
         return item.continues === true ? 0 : wordSpacing
     }
 
+    // Reading direction of one item. A word that carries its own
+    // `fragmentRtl` keeps its script's direction even when the line as a whole
+    // reads the other way; without it the line's direction applies.
+    function itemRtl(item) {
+        return item.fragmentRtl === undefined ? rtl : item.fragmentRtl
+    }
+
+    // Reorders one wrapped row into visual left-to-right order. This is the
+    // Unicode bidi algorithm at word granularity: a word in the line's own
+    // direction sits at level 0, one in the opposite direction at level 1, and
+    // contiguous runs are reversed from the highest level down to the lowest
+    // odd level. An English phrase inside a Persian line therefore keeps its
+    // English word order instead of being mirrored word by word.
+    function visualItems(items) {
+        if (items.length < 2)
+            return items.slice()
+
+        var baseLevel = rtl ? 1 : 0
+        var entries = []
+
+        for (var i = 0; i < items.length; ++i) {
+            var level = itemRtl(items[i]) === rtl ? baseLevel : baseLevel + 1
+            entries.push({ item: items[i], level: level })
+        }
+
+        for (var level = baseLevel + 1; level >= 1; --level) {
+            var start = 0
+
+            while (start < entries.length) {
+                if (entries[start].level < level) {
+                    ++start
+                    continue
+                }
+
+                var end = start
+
+                while (end + 1 < entries.length && entries[end + 1].level >= level)
+                    ++end
+
+                for (var a = start, b = end; a < b; ++a, --b) {
+                    var swap = entries[a]
+                    entries[a] = entries[b]
+                    entries[b] = swap
+                }
+
+                start = end + 1
+            }
+        }
+
+        var visual = []
+
+        for (var k = 0; k < entries.length; ++k)
+            visual.push(entries[k].item)
+
+        return visual
+    }
+
+    // Gap between two neighbouring items in display order. The two syllables of
+    // one word stay flush whichever side the `continues` marker ends up on.
+    function gapBetween(left, right) {
+        return (left.continues === true || right.continues === true) ? 0 : wordSpacing
+    }
+
     function relayout() {
         if (width <= 0)
             return
@@ -157,38 +220,23 @@ Item {
                 baseline = Math.max(baseline, current.items[b].baselineOffset)
 
             var rowHeight = 0
+            // Lay the row out in visual order, always left to right. `rtl`
+            // only decides the base direction used to reorder it and where the
+            // caller aligns the row.
+            var visual = visualItems(current.items)
+            var x = startX
 
-            if (rtl) {
-                var rtlX = startX + current.width
+            for (var v = 0; v < visual.length; ++v) {
+                var item = visual[v]
 
-                for (var r = 0; r < current.items.length; ++r) {
-                    var rtlItem = current.items[r]
+                item.x = x
+                item.y = y + baseline - item.baselineOffset
 
-                    rtlX -= itemWidth(rtlItem)
+                rowHeight = Math.max(rowHeight, item.y - y + item.implicitHeight)
 
-                    rtlItem.x = rtlX
-                    rtlItem.y = y + baseline - rtlItem.baselineOffset
-
-                    rowHeight = Math.max(rowHeight, rtlItem.y - y + rtlItem.implicitHeight)
-
-                    if (r + 1 < current.items.length)
-                        rtlX -= gapBefore(current.items[r + 1])
-                }
-            } else {
-                var ltrX = startX
-
-                for (var n = 0; n < current.items.length; ++n) {
-                    var ltrItem = current.items[n]
-
-                    ltrItem.x = ltrX
-                    ltrItem.y = y + baseline - ltrItem.baselineOffset
-
-                    rowHeight = Math.max(rowHeight, ltrItem.y - y + ltrItem.implicitHeight)
-
-                    ltrX += itemWidth(ltrItem)
-                    if (n + 1 < current.items.length)
-                        ltrX += gapBefore(current.items[n + 1])
-                }
+                x += itemWidth(item)
+                if (v + 1 < visual.length)
+                    x += gapBetween(item, visual[v + 1])
             }
 
             y += rowHeight + lineSpacing

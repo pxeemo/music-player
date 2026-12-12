@@ -44,20 +44,27 @@ class TimedWord : public QObject {
     Q_PROPERTY(qreal end READ end CONSTANT)
     /// True for every fragment after the first of its word (a syllable).
     Q_PROPERTY(bool continues READ continues CONSTANT)
+    /// True when this word reads right to left. The line as a whole may have
+    /// the other direction: an English run inside a Persian line still sweeps
+    /// left to right and lays out in its own order.
+    Q_PROPERTY(bool rtl READ rtl CONSTANT)
 
   public:
-    TimedWord(QString text, qreal start, qreal end, bool continues, QObject *parent = nullptr);
+    TimedWord(QString text, qreal start, qreal end, bool continues, bool rtl,
+              QObject *parent = nullptr);
 
     QString text() const { return m_text; }
     qreal start() const { return m_start; }
     qreal end() const { return m_end; }
     bool continues() const { return m_continues; }
+    bool rtl() const { return m_rtl; }
 
   private:
     QString m_text;
     qreal m_start;
     qreal m_end;
     bool m_continues;
+    bool m_rtl;
 };
 
 /// One drawn row of a lyrics document.
@@ -114,6 +121,8 @@ class LyricRow : public QObject {
         /// True when this fragment continues the fragment before it (the same
         /// word), so it is drawn flush against it with no word gap.
         bool continues = false;
+        /// Reading direction of the word this fragment belongs to.
+        bool rtl = false;
     };
 
     /// Everything the karaoke renderer needs for one line, in seconds. Empty
