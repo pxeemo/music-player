@@ -25,8 +25,13 @@ Player::Player(QObject *parent) : QObject(parent)
     // Escape hatch for headless testing: KARAOKE_AUDIO_SINK=fakesink.
     const QByteArray sinkName = qgetenv("KARAOKE_AUDIO_SINK");
     if (!sinkName.isEmpty()) {
-        if (GstElement *sink = gst_element_factory_make(sinkName.constData(), nullptr))
+        if (GstElement *sink = gst_element_factory_make(sinkName.constData(), nullptr)) {
+            // A fake sink defaults to running as fast as it can. Clock it like
+            // a real one so headless runs keep real playback timing.
+            if (g_object_class_find_property(G_OBJECT_GET_CLASS(sink), "sync"))
+                g_object_set(sink, "sync", TRUE, nullptr);
             g_object_set(m_playbin, "audio-sink", sink, nullptr);
+        }
     }
 
     m_bus = gst_element_get_bus(m_playbin);
