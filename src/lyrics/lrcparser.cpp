@@ -6,6 +6,7 @@
 #include <QVector>
 
 #include <chrono>
+#include <cmath>
 #include <utility>
 
 namespace lyrics {
@@ -46,6 +47,75 @@ const QRegularExpression &wordTagRe()
     static const QRegularExpression re(
         QStringLiteral("<\\s*\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?\\s*>"));
     return re;
+}
+
+// Approximate advance width of `text` in em units. The parser has no font, so it
+// cannot measure glyphs; this estimate is enough to share one tag group's
+// interval by how much room each word takes instead of by raw character count:
+// narrow letters and punctuation are about a third of an em, wide ones close to
+// one, and scripts such as Arabic or Cyrillic average half an em per character.
+double textWidthWeight(const QString &text)
+{
+    double weight = 0.0;
+
+    for (const QChar character : text) {
+        if (character.isSpace()) {
+            weight += 0.3;
+            continue;
+        }
+        if (character.category() == QChar::Mark_NonSpacing ||
+            character.category() == QChar::Mark_Enclosing)
+            continue; // a combining mark takes no room of its own
+
+        // Full-width scripts (CJK and friends) are one em per character.
+        const ushort code = character.unicode();
+        if ((code >= 0x1100 && code <= 0x115F) || (code >= 0x2E80 && code <= 0xA4CF) ||
+            (code >= 0xAC00 && code <= 0xD7A3) || (code >= 0xF900 && code <= 0xFAFF) ||
+            (code >= 0xFE30 && code <= 0xFE6F) || (code >= 0xFF00 && code <= 0xFF60) ||
+            (code >= 0xFFE0 && code <= 0xFFE6)) {
+            weight += 1.0;
+            continue;
+        }
+
+        switch (character.toLower().unicode()) {
+        case 'i':
+        case 'j':
+        case 'l':
+        case '.':
+        case ',':
+        case '\'':
+        case '`':
+        case '!':
+        case '|':
+        case ':':
+        case ';':
+        case '(':
+        case ')':
+        case '[':
+        case ']':
+            weight += 0.3;
+            break;
+        case 'f':
+        case 'r':
+        case 't':
+            weight += 0.38;
+            break;
+        case 'm':
+        case 'w':
+            weight += 0.9;
+            break;
+        default:
+            if (character.isUpper())
+                weight += 0.66;
+            else if (character.isLetterOrNumber())
+                weight += 0.55;
+            else
+                weight += 0.5;
+            break;
+        }
+    }
+
+    return qMax(weight, 0.1);
 }
 
 // A line may be attributed to a singer with a leading "v1:", "v1000:", ...
@@ -97,12 +167,21 @@ struct Fragment {
     bool newWord = false;
 };
 
+// The text between two `<mm:ss.xx>` tags. A tag group is one sung span: any
+// words inside it share the interval between the opening and closing tags.
+struct Segment {
+    qint64 start = -1;
+    qint64 end = -1;
+    QVector<int> fragments;
+};
+
 // Parses enhanced-LRC word fragments into `vocal.words`. `<mm:ss.xx>` tags mark
-// a boundary: they close the previous fragment and open the next. Fragments with
-// no whitespace between them are syllables of one word (the tags are removed, so
+// a boundary: they close one segment and open the next. Fragments with no
+// whitespace between them are syllables of one word (the tags are removed, so
 // scripts that join - Arabic, Persian - stay connected); whitespace starts a new
-// word. Returns the vocal's end in ms (a trailing tag, else `fallbackEnd`), or
-// -1 when neither is known.
+// word. Several words may sit in one tag group, and their interval is shared
+// between them so the sweep crosses every word instead of stopping at the first.
+// Returns the vocal's end in ms, or -1 when no tag gives it a span.
 qint64 parseWords(Vocal &vocal, const QString &text, qint64 lineStart, qint64 fallbackEnd,
                   qint64 offset)
 {
@@ -111,9 +190,11 @@ qint64 parseWords(Vocal &vocal, const QString &text, qint64 lineStart, qint64 fa
     static const QRegularExpression tagRe(QStringLiteral("^<\\s*(.*?)\\s*>$"));
 
     QVector<Fragment> fragments;
-    qint64 nextStart = -1;
+    QVector<Segment> segments;
+    qint64 segmentStart = lineStart;
     qint64 lastTag = -1;
-    bool boundary = false;
+    bool haveSegment = false;
+    bool newWord = true;
 
     QRegularExpressionMatchIterator it = tokenRe.globalMatch(text);
     while (it.hasNext()) {
@@ -124,102 +205,130 @@ qint64 parseWords(Vocal &vocal, const QString &text, qint64 lineStart, qint64 fa
         if (token.startsWith(QLatin1Char('<'))) {
             const QRegularExpressionMatch tagMatch = tagRe.match(token);
             qint64 parsed = 0;
-            if (tagMatch.hasMatch() && parseTimestamp(tagMatch.captured(1), &parsed)) {
-                const qint64 time = qMax<qint64>(0, parsed - offset);
-                if (!fragments.isEmpty() && fragments.back().end < 0)
-                    fragments.back().end = time;
-                nextStart = time;
-                lastTag = time;
-                boundary = boundary || hadSpace;
+            if (!tagMatch.hasMatch() || !parseTimestamp(tagMatch.captured(1), &parsed))
+                continue;
+            const qint64 time = qMax<qint64>(0, parsed - offset);
+            // A tag closes the segment it ends and opens the next one. A tag
+            // surrounded by whitespace also starts a new word; one glued to the
+            // text only marks a syllable boundary.
+            if (haveSegment) {
+                segments.last().end = time;
+                haveSegment = false;
             }
+            segmentStart = time;
+            lastTag = time;
+            newWord = newWord || hadSpace;
             continue;
+        }
+
+        if (!haveSegment) {
+            segments.append(Segment{segmentStart, -1, {}});
+            haveSegment = true;
         }
 
         Fragment fragment;
         fragment.text = token;
-        fragment.start = nextStart;
-        fragment.newWord = fragments.isEmpty() || hadSpace || boundary;
+        fragment.newWord = newWord || hadSpace || fragments.isEmpty();
         fragments.append(fragment);
-        nextStart = -1;
-        boundary = false;
+        segments.last().fragments.append(fragments.size() - 1);
+        newWord = false;
     }
 
     if (fragments.isEmpty() || lastTag < 0)
         return -1;
 
+    // A segment normally ends where the next tag starts. The last one may run
+    // to the caller's fallback (the next line); with nothing to go on it keeps
+    // a zero length rather than inventing one.
+    for (qsizetype i = 0; i < segments.size(); ++i) {
+        Segment &segment = segments[i];
+        if (segment.end < 0) {
+            if (i + 1 < segments.size())
+                segment.end = segments[i + 1].start;
+            else if (fallbackEnd > segment.start)
+                segment.end = fallbackEnd;
+            else
+                segment.end = segment.start;
+        }
+        if (segment.start < 0)
+            segment.start = segment.end;
+        if (segment.end < segment.start)
+            segment.end = segment.start;
+    }
+
+    // Spread a segment's interval over the words inside it, in proportion to
+    // how much room each one takes. `<00:05.00>persian before english<00:06.60>`
+    // therefore sweeps across all three words instead of giving the whole
+    // interval to the first one and leaving the rest with zero length.
+    for (Segment &segment : segments) {
+        double totalWeight = 0.0;
+        for (int index : std::as_const(segment.fragments))
+            totalWeight += textWidthWeight(fragments[index].text);
+        if (totalWeight <= 0.0)
+            totalWeight = 1.0;
+
+        const qint64 duration = qMax<qint64>(0, segment.end - segment.start);
+        qint64 cursor = segment.start;
+        double weight = 0.0;
+        for (int index : std::as_const(segment.fragments)) {
+            Fragment &fragment = fragments[index];
+            weight += textWidthWeight(fragment.text);
+            qint64 end =
+                segment.start + qint64(std::llround(double(duration) * weight / totalWeight));
+            if (end < cursor)
+                end = cursor;
+            fragment.start = cursor;
+            fragment.end = end;
+            cursor = end;
+        }
+        if (!segment.fragments.isEmpty())
+            fragments[segment.fragments.last()].end = segment.end;
+    }
+
+    // Join fragments into words: whitespace starts a new word, a tag without
+    // whitespace keeps the fragment attached (a syllable).
     struct WordBuild {
         QString text;
-        qint64 start = -1;
-        qint64 end = -1;
-        QVector<Fragment> parts;
+        QVector<int> parts;
     };
 
     QVector<WordBuild> words;
-    for (const Fragment &fragment : fragments) {
+    for (qsizetype i = 0; i < fragments.size(); ++i) {
+        const Fragment &fragment = fragments[i];
         if (words.isEmpty() || fragment.newWord)
             words.append(WordBuild{});
-        WordBuild &word = words.last();
-        word.text += fragment.text;
-        if (word.start < 0 && fragment.start >= 0)
-            word.start = fragment.start;
-        word.parts.append(fragment);
+        words.last().text += fragment.text;
+        words.last().parts.append(i);
     }
 
-    // A tag right after the last fragment closes the vocal; otherwise it runs
-    // until the caller's fallback (the next line).
-    const qint64 trailingEnd = fragments.back().end;
-    const qint64 effectiveEnd = trailingEnd >= 0 ? trailingEnd : fallbackEnd;
-
-    qint64 cursor = lineStart;
-    for (qsizetype i = 0; i < words.size(); ++i) {
-        WordBuild &word = words[i];
-        if (word.start < 0)
-            word.start = cursor;
-        if (word.start < cursor)
-            word.start = cursor;
-
-        qint64 wordEnd = -1;
-        for (qsizetype k = 0; k < word.parts.size(); ++k) {
-            Fragment &part = word.parts[k];
-            if (part.end < 0 && k + 1 < word.parts.size() && word.parts[k + 1].start >= 0)
-                part.end = word.parts[k + 1].start;
-            wordEnd = qMax(wordEnd, part.end);
-        }
-        if (wordEnd < 0)
-            wordEnd = (i + 1 < words.size() && words[i + 1].start >= 0) ? words[i + 1].start
-                                                                        : effectiveEnd;
-        if (wordEnd < word.start)
-            wordEnd = word.start;
-        word.end = wordEnd;
-
-        for (qsizetype k = 0; k < word.parts.size(); ++k) {
-            Fragment &part = word.parts[k];
-            if (part.start < 0)
-                part.start = word.start;
-            if (part.end < 0)
-                part.end = (k + 1 < word.parts.size() && word.parts[k + 1].start >= 0)
-                               ? word.parts[k + 1].start
-                               : word.end;
-            if (part.end < part.start)
-                part.end = part.start;
-        }
-        cursor = word.end;
-    }
-
+    qint64 effectiveEnd = lineStart;
     vocal.words.reserve(vocal.words.size() + words.size());
     for (const WordBuild &build : words) {
+        const Fragment &first = fragments[build.parts.first()];
+        const Fragment &last = fragments[build.parts.last()];
+        qint64 start = first.start;
+        qint64 end = last.end;
+        if (start < 0)
+            start = lineStart >= 0 ? lineStart : 0;
+        if (end < start)
+            end = start;
+
         Word word;
         word.text = build.text;
-        word.timing = Timing{Milliseconds(build.start), Milliseconds(build.end)};
+        word.timing = Timing{Milliseconds(start), Milliseconds(end)};
         if (build.parts.size() > 1) {
             word.syllables.reserve(build.parts.size());
-            for (const Fragment &part : build.parts) {
+            for (int index : std::as_const(build.parts)) {
+                const Fragment &part = fragments[index];
                 Syllable syllable;
                 syllable.text = part.text;
-                syllable.timing = Timing{Milliseconds(part.start), Milliseconds(part.end)};
+                const qint64 partStart = part.start >= 0 ? part.start : start;
+                const qint64 partEnd = qMax(part.end, partStart);
+                syllable.timing = Timing{Milliseconds(partStart), Milliseconds(partEnd)};
                 word.syllables.push_back(std::move(syllable));
             }
         }
+        effectiveEnd = qMax(effectiveEnd, end);
         vocal.words.push_back(std::move(word));
     }
 
