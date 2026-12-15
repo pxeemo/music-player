@@ -17,13 +17,14 @@ constexpr int TableVersion = 2;
 // Bumped whenever a lyrics parser changes what it produces. Cached rows hold
 // parser output, so a fix to the parsing would otherwise stay invisible for
 // every file whose stamps did not change.
-constexpr int LyricsVersion = 1;
+//
+// 2: share a word-tag interval across every word in it (timings changed).
+constexpr int LyricsVersion = 2;
 
 // Rows store lyrics::toJson() output, so a change to that layout makes them
 // unreadable just as surely as a table change does; all of these feed
 // user_version.
-constexpr int SchemaVersion =
-    TableVersion * 1000000 + LyricsVersion * 1000 + lyrics::JsonVersion;
+constexpr int SchemaVersion = TableVersion * 1000000 + LyricsVersion * 1000 + lyrics::JsonVersion;
 
 // One connection for the process; the cache lives as long as the library does.
 constexpr const char *ConnectionName = "karaoke-library";
