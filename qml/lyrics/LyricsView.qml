@@ -35,7 +35,7 @@ Item {
     // Rows can overlap, and more than one can be active at once; this is the
     // topmost one, and the view scrolls to it.
     readonly property int firstActiveRow: root.document ? root.document.firstActiveRow(effectivePositionMs) : -1
-    readonly property real lineSize: Math.max(20, Math.min(32, width * 0.075))
+    readonly property real lineSize: Math.max(22, Math.min(35, width * 0.082))
 
     property real sizeReduce: 0.94           // how much smaller the unsung line gets
     // Opacity of a timed row that is not the current one. Shared with
@@ -146,7 +146,7 @@ Item {
                     readonly property bool untimedLyric: modelData.activeStartMs < 0
                         && (modelData.isMain || modelData.isBackground || modelData.isTranslation)
                     readonly property real textSize: {
-                        var size = modelData.isMain ? root.lineSize : (modelData.isSection ? root.lineSize * 0.6 : (modelData.isInstrumental ? root.lineSize * 0.62 : root.lineSize * 0.7));
+                        var size = modelData.isMain ? root.lineSize : (modelData.isSection ? root.lineSize * 0.6 : (modelData.isInstrumental ? root.lineSize * 0.62 : (modelData.isTranslation ? root.lineSize * 0.58 : root.lineSize * 0.7)));
                         return untimedLyric ? size * root.untimedScale : size;
                     }
                     readonly property real topGap: untimedLyric ? root.untimedLineGap
