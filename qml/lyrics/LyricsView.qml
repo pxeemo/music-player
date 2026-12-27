@@ -159,7 +159,10 @@ Item {
                         id: label
 
                         color: root.rowColor(rowItem)
-                        opacity: rowItem.fades && !rowItem.active ? root.inactiveDim : 1.0
+                        // Translations stay as dim while active as after being sung;
+                        // only the original line brightens to full strength.
+                        opacity: rowItem.fades && (!rowItem.active || rowItem.modelData.isTranslation)
+                            ? root.inactiveDim : 1.0
                         font.italic: rowItem.modelData.isTranslation
                         font.pixelSize: rowItem.textSize
                         font.weight: rowItem.modelData.isMain ? Font.DemiBold : Font.Normal
