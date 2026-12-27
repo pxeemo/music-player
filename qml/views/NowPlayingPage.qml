@@ -26,6 +26,13 @@ Item {
     property real queueFrac: queueOpen ? 1 : 0
 
     readonly property real sideWidth: Math.min(380, layout.width * 0.5)
+    readonly property real infoWidth: 280
+    readonly property real maxLyricsWidth: 760
+    // With the info fixed and lyrics capped, share leftover width evenly
+    // between the two outer margins and the column gap so they stay similar.
+    readonly property real minSpacing: 48
+    readonly property real layoutSpacing: Math.max(minSpacing,
+                                                   (width - infoWidth - maxLyricsWidth) / 3)
     readonly property bool repeatActive: Player.repeatMode !== Player.RepeatOff
     readonly property var lyricsDocument: page.song ? page.song.document : null
     // Names the kind of sync the current document actually has.
@@ -112,13 +119,11 @@ Item {
 
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 40
-        anchors.left: parent.left
-        anchors.leftMargin: 48
-        anchors.right: parent.right
-        anchors.rightMargin: 48
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: back.bottom
         anchors.topMargin: 20
-        spacing: 36
+        width: Math.max(0, page.width - 2 * page.layoutSpacing)
+        spacing: page.layoutSpacing
 
         // Left: the queue.
         Item {
@@ -130,6 +135,7 @@ Item {
             Layout.maximumWidth: page.sideWidth * page.queueFrac
             clip: true
             opacity: page.queueFrac
+            visible: page.queueFrac > 0
 
             Behavior on opacity {
                 NumberAnimation {
@@ -146,20 +152,23 @@ Item {
             }
         }
 
-        // Centre: cover, metadata and controls.
+        // Centre: cover, metadata and controls. The info keeps its fixed width
+        // while lyrics are open so the lyrics can use all the remaining space;
+        // with lyrics hidden it expands to stay centred.
         Item {
             id: infoPanel
 
             Layout.fillHeight: true
             Layout.fillWidth: true
             Layout.minimumWidth: 0
+            Layout.maximumWidth: page.lyricsOpen ? page.infoWidth : Number.POSITIVE_INFINITY
 
             Column {
                 id: info
 
                 anchors.centerIn: parent
                 spacing: 16
-                width: Math.min(280, infoPanel.width)
+                width: Math.min(page.infoWidth, infoPanel.width)
 
                 Artwork {
                     id: cover
@@ -416,9 +425,10 @@ Item {
             Layout.fillHeight: true
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.maximumWidth: page.sideWidth * page.lyricsFrac
+            Layout.maximumWidth: page.maxLyricsWidth * page.lyricsFrac / 3
             clip: true
             opacity: page.lyricsFrac
+            visible: page.lyricsFrac > 0
 
             Behavior on opacity {
                 NumberAnimation {
