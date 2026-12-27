@@ -170,9 +170,89 @@ struct Paragraph {
     qint64 begin = -1;
     qint64 end = -1;
     QString agent;
+    QString key; ///< `itunes:key`, the id a translation points at
     bool background = false;
     bool wordTimed = false; ///< a span carries its own timing
 };
+
+// A translated line as Apple's `<translations>` block gives it: the language
+// and the text, tied to an original paragraph by that paragraph's key.
+struct TranslationRecord {
+    QString language;
+    QString text;
+};
+
+// Reads the text inside a `<text for="L...">` element, including any nested
+// spans (a translation can carry its own `x-bg` background markup) and `<br/>`,
+// collapsing whitespace the way the rest of the parser does. The reader ends
+// past the `</text>`.
+bool readTranslationText(QXmlStreamReader &xml, QString *out)
+{
+    QString raw;
+    int depth = 1;
+    while (depth > 0) {
+        const auto token = xml.readNext();
+        if (xml.atEnd() || xml.hasError())
+            return false;
+        if (token == QXmlStreamReader::StartElement) {
+            if (xml.name() == QLatin1String("br"))
+                raw += QLatin1Char(' ');
+            ++depth;
+        } else if (token == QXmlStreamReader::EndElement) {
+            --depth;
+        } else if (xml.isCharacters()) {
+            raw += xml.text().toString();
+        }
+    }
+
+    static const QRegularExpression spaces(QStringLiteral("\\s+"));
+    *out = QString(raw).replace(spaces, QStringLiteral(" ")).trimmed();
+    return true;
+}
+
+// Reads one `<translations>` block and appends its entries to `out`, keyed by
+// the `<text for="...">` value. The reader sits on `<translations>` and ends
+// past `</translations>`.
+bool readTranslations(QXmlStreamReader &xml, QHash<QString, QVector<TranslationRecord>> *out)
+{
+    while (!xml.atEnd()) {
+        const auto token = xml.readNext();
+        if (xml.hasError())
+            return false;
+        if (token == QXmlStreamReader::EndElement)
+            return true;
+
+        if (token != QXmlStreamReader::StartElement)
+            continue;
+        if (xml.name() != QLatin1String("translation")) {
+            xml.skipCurrentElement();
+            continue;
+        }
+
+        const QString language = attribute(xml.attributes(), QLatin1String("lang")).toString();
+        while (!xml.atEnd()) {
+            const auto child = xml.readNext();
+            if (xml.hasError())
+                return false;
+            if (child == QXmlStreamReader::EndElement)
+                break;
+            if (child != QXmlStreamReader::StartElement)
+                continue;
+            if (xml.name() != QLatin1String("text")) {
+                xml.skipCurrentElement();
+                continue;
+            }
+
+            const QString key = attribute(xml.attributes(), QLatin1String("for")).toString();
+            QString text;
+            if (!readTranslationText(xml, &text))
+                return false;
+            if (!key.isEmpty() && !text.isEmpty())
+                (*out)[key].append(TranslationRecord{language, text});
+        }
+    }
+    return !xml.hasError();
+}
 
 // Adds one text run and remembers whether whitespace set it apart from the one
 // before. Whitespace is the only thing that starts a new word: two runs glued
@@ -267,6 +347,7 @@ bool readParagraph(QXmlStreamReader &xml, Paragraph *paragraph)
             paragraph->end = paragraph->begin + duration;
     }
     paragraph->agent = attribute(attributes, QLatin1String("agent")).toString();
+    paragraph->key = attribute(attributes, QLatin1String("key")).toString();
     // `x-bg` is Apple's background-vocal marker; any other role is ordinary.
     paragraph->background = attribute(attributes, QLatin1String("role")) == QLatin1String("x-bg");
 
@@ -449,6 +530,7 @@ ParseResult parseDocument(const QByteArray &data)
 
     bool inHead = false;
     qsizetype paragraphCount = 0;
+    QHash<QString, QVector<TranslationRecord>> translations;
 
     while (!xml.atEnd()) {
         const auto token = xml.readNext();
@@ -466,6 +548,9 @@ ParseResult parseDocument(const QByteArray &data)
         const QStringView name = xml.name();
         if (name == QLatin1String("head")) {
             inHead = true;
+        } else if (inHead && name == QLatin1String("translations")) {
+            if (!readTranslations(xml, &translations))
+                break;
         } else if (inHead && name == QLatin1String("agent")) {
             const QXmlStreamAttributes attributes = xml.attributes();
             const QString id = attribute(attributes, QLatin1String("id")).toString();
@@ -503,6 +588,19 @@ ParseResult parseDocument(const QByteArray &data)
                 line.backgrounds.push_back(std::move(vocal));
             } else {
                 line.mainVocal = std::move(vocal);
+            }
+
+            if (!paragraph.key.isEmpty()) {
+                const auto found = translations.constFind(paragraph.key);
+                if (found != translations.constEnd()) {
+                    for (const TranslationRecord &record : found.value()) {
+                        Translation translation;
+                        translation.language = record.language;
+                        translation.text = record.text;
+                        translation.sourceLineId = line.id();
+                        line.translations.push_back(std::move(translation));
+                    }
+                }
             }
             ++paragraphCount;
         }

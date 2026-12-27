@@ -382,13 +382,24 @@ ParseResult LrcParser::parse(const QByteArray &data) const
     Lyrics document;
     const QString content = QString::fromUtf8(data);
 
+    // An entry as written: one source line, possibly carrying several
+    // timestamps. Consecutive entries with the same timestamps are an original
+    // line followed by its translation, the convention enhanced LRC tools use
+    // when they emit the translation on a second line at the same time.
+    struct Entry {
+        QVector<qint64> times;
+        QString text;
+        int vocalist; // -1 when unattributed
+        QVector<QString> backgrounds;
+    };
     struct Pending {
         qint64 start; // -1 when the line has no timestamp
         QString text;
         int vocalist; // -1 when unattributed
         QVector<QString> backgrounds;
+        QVector<QString> translations;
     };
-    QVector<Pending> pending;
+    QVector<Entry> entries;
     qint64 offset = 0;
     int timedLines = 0;
 
@@ -457,17 +468,38 @@ ParseResult LrcParser::parse(const QByteArray &data) const
         if (text.isEmpty() && backgrounds.isEmpty())
             continue;
 
-        if (times.isEmpty()) {
-            pending.append(Pending{-1, text, vocalist, backgrounds});
-        } else {
-            for (qint64 time : times)
-                pending.append(Pending{time, text, vocalist, backgrounds});
+        if (!times.isEmpty())
             ++timedLines;
-        }
+        entries.append(Entry{times, text, vocalist, backgrounds});
     }
 
     if (timedLines == 0)
         return {std::nullopt, QStringLiteral("no timestamped lines")};
+
+    // Fold each original line and the translation lines that follow it at the
+    // same timestamps into one pending line. A translation inherits its
+    // original's timing, so it never becomes a line of its own (which would
+    // also cut the original's active window off at its own start).
+    QVector<Pending> pending;
+    for (qsizetype i = 0; i < entries.size(); ++i) {
+        const Entry &entry = entries[i];
+        QVector<QString> translations;
+        if (!entry.times.isEmpty()) {
+            while (i + 1 < entries.size() && entries[i + 1].times == entry.times) {
+                const Entry &next = entries[++i];
+                const QString translation = stripWordTags(next.text);
+                if (!translation.isEmpty())
+                    translations.append(translation);
+            }
+        }
+        if (entry.times.isEmpty()) {
+            pending.append(Pending{-1, entry.text, entry.vocalist, entry.backgrounds, {}});
+        } else {
+            for (qint64 time : entry.times)
+                pending.append(
+                    Pending{time, entry.text, entry.vocalist, entry.backgrounds, translations});
+        }
+    }
 
     // Agents are shared, so lines attributed to the same `vN` get the same id.
     QHash<int, Id> agents;
@@ -520,6 +552,13 @@ ParseResult LrcParser::parse(const QByteArray &data) const
 
         line.mainVocal = buildVocal(item.text, item.start, nextStart, offset);
         line.mainVocal.agentId = agentFor(item.vocalist);
+
+        for (const QString &translationText : item.translations) {
+            Translation translation;
+            translation.text = translationText;
+            translation.sourceLineId = line.id();
+            line.translations.push_back(std::move(translation));
+        }
 
         for (const QString &background : item.backgrounds) {
             Vocal vocal = buildVocal(background, item.start, nextStart, offset);

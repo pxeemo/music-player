@@ -58,18 +58,18 @@ Item {
         if (row.isSection || row.isInstrumental)
             return "#5c5c68";
         if (!root.timed) {
-            if (row.isMain)
+            if (row.isMain || row.isTranslation)
                 return "#c9c9d2";
             return "#8b8b96";
         }
         if (item.active || item.sung) {
-            if (row.isMain)
+            if (row.isMain || row.isTranslation)
                 return "#ffffff";
             if (row.isBackground)
                 return "#dcdce6";
             return "#c9c9d2";
         }
-        if (row.isMain)
+        if (row.isMain || row.isTranslation)
             return "#9b9ba4";
         return "#6f6f7c";
     }

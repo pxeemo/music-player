@@ -24,6 +24,8 @@
 #include <QObject>
 #include <QString>
 #include <QVector>
+
+#include <optional>
 #include <QtQml/qqmllist.h> // QQmlListProperty
 #include <QtQml/qqmlregistration.h>
 
@@ -136,7 +138,7 @@ class LyricRow : public QObject {
 
     LyricRow(Kind kind, QString text, QString agentName, bool agentIsGroup, bool alignEnd,
              qint64 startMs, qint64 activeStartMs, qint64 activeEndMs, bool groupStart, Timed timed,
-             QObject *parent = nullptr);
+             QObject *parent = nullptr, std::optional<bool> rtl = std::nullopt);
 
     Kind kind() const { return m_kind; }
     QString text() const { return m_text; }
@@ -219,7 +221,8 @@ class LyricsDocument : public QObject {
     void rebuild();
     LyricRow *addRow(LyricRow::Kind kind, const QString &text, const QString &agentName,
                      bool agentIsGroup, bool alignEnd, qint64 startMs, qint64 activeStartMs,
-                     qint64 activeEndMs, bool groupStart, LyricRow::Timed timed = {});
+                     qint64 activeEndMs, bool groupStart, LyricRow::Timed timed = {},
+                     std::optional<bool> rtl = std::nullopt);
     void resolveAgent(lyrics::Id id, QString *name, bool *isGroup) const;
 
     lyrics::Lyrics m_lyrics;

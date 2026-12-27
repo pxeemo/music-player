@@ -247,13 +247,13 @@ TimedWord::TimedWord(QString text, qreal start, qreal end, bool continues, bool 
 
 LyricRow::LyricRow(Kind kind, QString text, QString agentName, bool agentIsGroup, bool alignEnd,
                    qint64 startMs, qint64 activeStartMs, qint64 activeEndMs, bool groupStart,
-                   Timed timed, QObject *parent)
+                   Timed timed, QObject *parent, std::optional<bool> rtl)
     : QObject(parent), m_kind(kind), m_text(std::move(text)), m_agentName(std::move(agentName)),
       m_agentIsGroup(agentIsGroup), m_alignEnd(alignEnd), m_startMs(startMs),
       m_activeStartMs(activeStartMs), m_activeEndMs(activeEndMs), m_groupStart(groupStart),
       m_karaoke(timed.karaoke), m_lineStart(timed.lineStart), m_lineEnd(timed.lineEnd)
 {
-    m_isRtl = lyrics::textDirection(m_text) == lyrics::TextDirection::Rtl;
+    m_isRtl = rtl.value_or(lyrics::textDirection(m_text) == lyrics::TextDirection::Rtl);
     m_words.reserve(timed.words.size());
     for (const WordSpec &spec : timed.words)
         m_words.append(
@@ -278,10 +278,10 @@ void LyricsDocument::setLyrics(lyrics::Lyrics &&document)
 LyricRow *LyricsDocument::addRow(LyricRow::Kind kind, const QString &text, const QString &agentName,
                                  bool agentIsGroup, bool alignEnd, qint64 startMs,
                                  qint64 activeStartMs, qint64 activeEndMs, bool groupStart,
-                                 LyricRow::Timed timed)
+                                 LyricRow::Timed timed, std::optional<bool> rtl)
 {
     auto *row = new LyricRow(kind, text, agentName, agentIsGroup, alignEnd, startMs, activeStartMs,
-                             activeEndMs, groupStart, std::move(timed), this);
+                             activeEndMs, groupStart, std::move(timed), this, rtl);
     if (activeStartMs >= 0)
         m_timed = true;
     if (timed.karaoke)
@@ -410,11 +410,14 @@ void LyricsDocument::rebuild()
                 firstRow = false;
             }
 
-            // Translations inherit the line's timing (and side), so they
-            // highlight with it and a click seeks to the line's start.
+            // Translations inherit the line's timing, side and direction, so
+            // they sit directly under the original and highlight and align
+            // with it even when the translation reads the other way.
+            const bool lineRtl =
+                lyrics::textDirection(line->mainVocal.text) == lyrics::TextDirection::Rtl;
             for (const lyrics::Translation &translation : line->translations) {
                 addRow(LyricRow::Translation, translation.text, {}, false, rowAlignEnd,
-                       window.start, window.start, window.end, firstRow);
+                       window.start, window.start, window.end, firstRow, {}, lineRtl);
                 firstRow = false;
             }
 

@@ -19,7 +19,8 @@ constexpr int TableVersion = 2;
 // every file whose stamps did not change.
 //
 // 2: share a word-tag interval across every word in it (timings changed).
-constexpr int LyricsVersion = 2;
+// 3: parse LRC and TTML translations.
+constexpr int LyricsVersion = 3;
 
 // Rows store lyrics::toJson() output, so a change to that layout makes them
 // unreadable just as surely as a table change does; all of these feed
