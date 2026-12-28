@@ -11,6 +11,7 @@
 #include <QByteArray>
 #include <QColor>
 #include <QDateTime>
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QUrl>
@@ -30,6 +31,12 @@ class Song : public QObject {
     Q_PROPERTY(QUrl artworkSource READ artworkSource NOTIFY artworkChanged)
     Q_PROPERTY(QColor colorA READ colorA NOTIFY colorsChanged)
     Q_PROPERTY(QColor colorB READ colorB NOTIFY colorsChanged)
+    /// A small palette taken from the cover art (or a deterministic fallback
+    /// when there is none), used by the now-playing background. `paletteWeights`
+    /// holds each colour's share of the cover (summing to 1), so a mostly black
+    /// cover stays mostly black in the mesh.
+    Q_PROPERTY(QList<QColor> palette READ palette NOTIFY colorsChanged)
+    Q_PROPERTY(QList<qreal> paletteWeights READ paletteWeights NOTIFY colorsChanged)
     /// The structured lyrics, flattened on first access. Never null: a scan
     /// only records where the lyrics came from (a parse of the file, or the
     /// cached JSON), and the rows are built when the view asks - which in
@@ -59,6 +66,11 @@ class Song : public QObject {
     // artwork stays stable without needing an embedded picture.
     QColor colorA() const;
     QColor colorB() const;
+
+    /// Five colours for the gradient mesh: extracted from the embedded cover
+    /// on first access, then cached for the lifetime of this Song.
+    QList<QColor> palette() const;
+    QList<qreal> paletteWeights() const;
 
     void setFilePath(const QString &path);
     void setTitle(const QString &title);
@@ -107,4 +119,7 @@ class Song : public QObject {
     /// bytes back for an unchanged file; skipping the rebuild then keeps a
     /// playing song's lyric rows (and their animations) untouched.
     QByteArray m_appliedJson;
+    mutable QList<QColor> m_palette;
+    mutable QList<qreal> m_paletteWeights;
+    mutable bool m_paletteReady = false;
 };

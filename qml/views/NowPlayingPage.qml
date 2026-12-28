@@ -80,20 +80,16 @@ Item {
         color: "#08080c"
     }
 
-    // A wash of the song's colour behind everything.
+    // Animated mesh of colours sampled from the cover art. A faint dark scrim
+    // keeps white and grey text legible when the cover palette is bright.
+    GradientMesh {
+        anchors.fill: parent
+        song: page.song
+    }
+
     Rectangle {
         anchors.fill: parent
-        gradient: Gradient {
-            GradientStop {
-                color: page.song ? page.song.colorB : "#08080c"
-                position: 0.0
-            }
-            GradientStop {
-                color: "#08080c"
-                position: 0.55
-            }
-        }
-        opacity: 0.22
+        color: "#2b000000"
     }
 
     // ---- back ------------------------------------------------------------

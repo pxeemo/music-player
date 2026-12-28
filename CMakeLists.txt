@@ -40,6 +40,16 @@ qt_add_shaders(karaoke "karaoke_shaders"
         qml/lyrics/shaders/karaoke.frag
 )
 
+# The now-playing gradient mesh.
+qt_add_shaders(karaoke "karaoke_mesh_shaders"
+    PREFIX "/shaders"
+    BATCHABLE
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/qml/nowplaying/shaders"
+    FILES
+        qml/nowplaying/shaders/mesh.vert
+        qml/nowplaying/shaders/mesh.frag
+)
+
 # The QML module: everything under `qml/`, plus the C++ types marked with
 # QML_ELEMENT(). QML files are grouped by role so the tree reads as
 # views -> feature components -> shared components.
@@ -64,6 +74,7 @@ qt_add_qml_module(karaoke
         qml/lyrics/KaraokeLine.qml
 
         # now-playing feature
+        qml/nowplaying/GradientMesh.qml
         qml/nowplaying/QueuePanel.qml
         qml/nowplaying/RawLyricsView.qml
 
