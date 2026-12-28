@@ -26,6 +26,15 @@ layout(binding = 1) uniform sampler2D source;
 // GradientMesh.qml.
 const int Radius = 96;
 
+// Reflect coordinates at the texture edges. Clamping would repeat the single
+// boundary texel for the entire half-kernel outside the texture, making the
+// corners follow that one pixel and flicker wildly on busy artwork.
+vec2 mirrorUV(vec2 uv)
+{
+    vec2 t = mod(abs(uv), 2.0);
+    return mix(t, 2.0 - t, step(vec2(1.0), t));
+}
+
 void main()
 {
     vec2 stepUV = vec2(texelX * dirX, texelY * dirY);
@@ -36,7 +45,7 @@ void main()
     for (int i = -Radius; i <= Radius; ++i) {
         float x = float(i);
         float w = exp(-x * x * invSigma2);
-        sum += texture(source, qt_TexCoord0 + stepUV * x).rgb * w;
+        sum += texture(source, mirrorUV(qt_TexCoord0 + stepUV * x)).rgb * w;
         weightSum += w;
     }
 
