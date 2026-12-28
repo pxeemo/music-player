@@ -40,7 +40,7 @@ qt_add_shaders(karaoke "karaoke_shaders"
         qml/lyrics/shaders/karaoke.frag
 )
 
-# The now-playing gradient mesh.
+# The now-playing album-art background passes.
 qt_add_shaders(karaoke "karaoke_mesh_shaders"
     PREFIX "/shaders"
     BATCHABLE
@@ -48,6 +48,10 @@ qt_add_shaders(karaoke "karaoke_mesh_shaders"
     FILES
         qml/nowplaying/shaders/mesh.vert
         qml/nowplaying/shaders/mesh.frag
+        qml/nowplaying/shaders/blur.vert
+        qml/nowplaying/shaders/blur.frag
+        qml/nowplaying/shaders/present.vert
+        qml/nowplaying/shaders/present.frag
 )
 
 # The QML module: everything under `qml/`, plus the C++ types marked with

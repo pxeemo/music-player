@@ -80,8 +80,8 @@ Item {
         color: "#08080c"
     }
 
-    // Animated mesh of colours sampled from the cover art. A faint dark scrim
-    // keeps white and grey text legible when the cover palette is bright.
+    // Animated background built from the cover art. A faint dark scrim
+    // keeps white and grey text legible when the artwork is bright.
     GradientMesh {
         anchors.fill: parent
         song: page.song
