@@ -12,6 +12,10 @@ ShaderEffect {
     property var song
     property real time: 0
     property real aspect: height > 0 ? width / height : 1.6
+    // Random per-launch seed so the field never starts in the same state.
+    property real seed: 0
+
+    Component.onCompleted: seed = Math.random() * 100.0
 
     readonly property var coverPalette: root.song ? root.song.palette : []
     readonly property var coverWeights: root.song ? root.song.paletteWeights : []
