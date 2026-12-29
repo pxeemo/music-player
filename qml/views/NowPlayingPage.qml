@@ -22,7 +22,7 @@ Item {
 
     // Animated 0..1 open fractions. Driving layout from these (rather than
     // animating widths directly) keeps resizes correct.
-    property real lyricsFrac: lyricsOpen ? 3 : 0
+    property real lyricsFrac: lyricsOpen ? 1 : 0
     property real queueFrac: queueOpen ? 1 : 0
 
     readonly property real sideWidth: Math.min(380, layout.width * 0.5)
@@ -33,6 +33,9 @@ Item {
     readonly property real minSpacing: 48
     readonly property real layoutSpacing: Math.max(minSpacing,
                                                    (width - infoWidth - maxLyricsWidth) / 3)
+    // Width of the lyrics pane when fully open on the current screen size.
+    readonly property real lyricsPaneWidth: Math.max(0, Math.min(maxLyricsWidth,
+                                                                  layout.width - layoutSpacing - infoWidth))
     readonly property bool repeatActive: Player.repeatMode !== Player.RepeatOff
     readonly property var lyricsDocument: page.song ? page.song.document : null
     // Names the kind of sync the current document actually has.
@@ -120,25 +123,21 @@ Item {
         anchors.top: back.bottom
         anchors.topMargin: 20
         width: Math.max(0, page.width - 2 * page.layoutSpacing)
-        spacing: page.layoutSpacing
+        // Side-pane gaps are part of the animated fractions below, so panels
+        // and their gaps grow and collapse together.
+        spacing: 0
 
         // Left: the queue.
         Item {
             id: queuePanel
 
             Layout.fillHeight: true
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            Layout.maximumWidth: page.sideWidth * page.queueFrac
+            Layout.fillWidth: false
+            Layout.preferredWidth: page.sideWidth * page.queueFrac
+            Layout.rightMargin: page.layoutSpacing * page.queueFrac
             clip: true
             opacity: page.queueFrac
             visible: page.queueFrac > 0
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: 200
-                }
-            }
 
             QueuePanel {
                 anchors.fill: parent
@@ -158,7 +157,6 @@ Item {
             Layout.fillHeight: true
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.maximumWidth: page.lyricsOpen ? page.infoWidth : Number.POSITIVE_INFINITY
 
             Column {
                 id: info
@@ -433,18 +431,12 @@ Item {
             id: lyricsPanel
 
             Layout.fillHeight: true
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            Layout.maximumWidth: page.maxLyricsWidth * page.lyricsFrac / 3
+            Layout.fillWidth: false
+            Layout.preferredWidth: page.lyricsPaneWidth * page.lyricsFrac
+            Layout.leftMargin: page.layoutSpacing * page.lyricsFrac
             clip: true
             opacity: page.lyricsFrac
             visible: page.lyricsFrac > 0
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: 200
-                }
-            }
 
             Text {
                 anchors.left: parent.left
