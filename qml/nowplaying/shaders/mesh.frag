@@ -4,11 +4,11 @@
 // fullscreen visualiser as documented by Aadish Verma.
 //
 // Four square copies of the cover art are stacked (125%, 80%, 50% and 25% of
-// the viewport width). The two smaller copies orbit the centre while every
-// copy rotates at its own speed. The composited stack is then twisted around
-// the centre: a point within `radius` of the centre is rotated by an angle
-// that grows quadratically towards the middle, which turns the overlapping
-// covers into slowly flowing colour shapes.
+// the viewport's longer edge). The two smaller copies orbit the centre while
+// every copy rotates at its own speed. The composited stack is then twisted
+// around the centre: a point within `radius` of the centre is rotated by an
+// angle that grows quadratically towards the middle, which turns the
+// overlapping covers into slowly flowing colour shapes.
 //
 // This pass runs at a reduced resolution because the following blur passes
 // remove anything but the broad colour structure.
@@ -74,20 +74,22 @@ void main()
     vec2 sp = twistPoint(p, center, radius, -3.25);
 
     // Sprite geometry from the reference implementation. Square sizes and
-    // orbit radii are all relative to the viewport width.
+    // orbit radii are relative to the longer viewport edge so portrait windows
+    // get the same full-screen composition as landscape ones.
+    float ref = max(viewW, viewH);
     vec2 c0 = center;
-    float s0 = viewW * 1.25;
+    float s0 = ref * 1.25;
 
     vec2 c1 = vec2(viewW, viewH) * 0.4;
-    float s1 = viewW * 0.8;
+    float s1 = ref * 0.8;
 
     vec2 c2 = center
-        + vec2(cos(a2 * 0.75), sin(a2 * 0.75)) * (viewW * 0.25);
-    float s2 = viewW * 0.5;
+        + vec2(cos(a2 * 0.75), sin(a2 * 0.75)) * (ref * 0.25);
+    float s2 = ref * 0.5;
 
-    vec2 c3 = center + vec2(viewW * 0.05)
-        + vec2(cos(a3 * 0.75), sin(a3 * 0.75)) * (viewW * 0.25);
-    float s3 = viewW * 0.25;
+    vec2 c3 = center + vec2(ref * 0.05)
+        + vec2(cos(a3 * 0.75), sin(a3 * 0.75)) * (ref * 0.25);
+    float s3 = ref * 0.25;
 
     // The largest copy is drawn first; the smallest sits on top.
     vec3 col = baseColor.rgb;
