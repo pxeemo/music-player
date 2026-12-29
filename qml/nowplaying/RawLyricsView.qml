@@ -28,11 +28,12 @@ Item {
         Text {
             id: label
 
-            color: root.empty ? "#5c5c68" : "#d6d6de"
+            color: "white"
             font.family: root.monospace ? "monospace" : ""
             font.pixelSize: root.monospace ? 12 : 16
             lineHeight: 1.35
             lineHeightMode: Text.ProportionalHeight
+            opacity: root.empty ? 0.4 : 0.85
             text: root.empty ? root.emptyText : root.text
             width: scroller.width
             wrapMode: Text.Wrap

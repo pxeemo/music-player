@@ -24,8 +24,9 @@ Rectangle {
     Rectangle {
         anchors.left: parent.left
         anchors.top: parent.top
-        color: "#20202c"
+        color: "white"
         height: 2
+        opacity: 0.2
         width: parent.width
     }
 
@@ -65,8 +66,9 @@ Rectangle {
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            color: "#cfcfd8"
+            color: "white"
             font.pixelSize: 15
+            opacity: 0.8
             text: Player.playing ? "Pause" : "Play"
 
             MouseArea {
@@ -78,8 +80,9 @@ Rectangle {
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            color: "#cfcfd8"
+            color: "white"
             font.pixelSize: 15
+            opacity: 0.8
             text: "Next"
 
             MouseArea {
@@ -108,9 +111,10 @@ Rectangle {
         }
 
         Text {
-            color: "#8b8b96"
+            color: "white"
             elide: Text.ElideRight
             font.pixelSize: 12
+            opacity: 0.55
             text: root.song ? root.song.artist : ""
             width: parent.width
         }

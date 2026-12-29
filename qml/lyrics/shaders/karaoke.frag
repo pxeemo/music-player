@@ -19,8 +19,8 @@ layout(std140, binding = 0) uniform buf {
     float progress;     // 0..1 reading-order highlight position
     float edge;         // half-width of the soft boundary, in pixels
     float readingWidth; // length of the reading order, in pixels
-    float dim;          // 1 = active line, <1 = dimmed inactive line
-    float inactiveDim;  // the minimum of dim can get
+    float dim;          // 1 = active line, <1 = inactive line
+    float unsungDim;    // opacity of the part that has not been sung yet
     float glow;         // strength of the bright band at the playhead
     vec4  baseColor;    // colour of the part that has not been sung yet
     vec4  sungColor;    // colour of the part that has been sung
@@ -59,7 +59,10 @@ void main()
     }
 
     vec3 rgb = mix(sung, baseColor.rgb, unsung);
-    float opacity = mix(dim, inactiveDim, unsung);
+    // Past lines keep the inactive-line opacity, while unsung text (both on
+    // the active line and in lines that have not started yet) uses its own,
+    // lower opacity.
+    float opacity = mix(dim, unsungDim, unsung);
 
     // Keep the glyph alpha so only text pixels are affected, and output
     // premultiplied colour as Qt Quick expects.

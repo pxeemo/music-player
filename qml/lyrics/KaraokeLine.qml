@@ -39,9 +39,11 @@ Item {
     property real liftDistance: 2
 
     // ---- appearance (all adjustable from QML) ----------------------------
-    property color baseColor: "#9b9ba4"      // not sung yet
+    // All lyric states are pure white; sung and unsung differ only in opacity
+    // (handled by the shader), never in colour.
+    property color baseColor: "#ffffff"      // not sung yet
     property color sungColor: "#ffffff"      // the part that has been sung
-    property color glowColor: "#ffd9ec"      // bright band at the playhead
+    property color glowColor: "#ffffff"      // bright band at the playhead
     property real edge: 16                   // half-width of the soft boundary, in pixels
     property real glow: 0.55                 // strength of the bright band
     property real sizeReduce: 0.94           // how much smaller the unsung line gets
@@ -65,6 +67,9 @@ Item {
     // full strength straight away and then fades back down as the next one
     // takes over.
     property real inactiveDim: 0.6
+    // Unsung text (on the current line and on lines that have not started yet)
+    // is dimmer than sung text.
+    property real unsungDim: 0.4
     property real dim: active ? 1.0 : inactiveDim
 
     scale: active ? 1.0 : sizeReduce
@@ -274,7 +279,7 @@ Item {
         property real edge: root.edge
         property real readingWidth: root.readingWidth
         property real dim: root.dim
-        property real inactiveDim: root.inactiveDim
+        property real unsungDim: root.unsungDim
         property real glow: root.glow
         property color baseColor: root.baseColor
         property color sungColor: root.sungColor

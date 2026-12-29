@@ -15,8 +15,9 @@ Item {
 
         anchors.left: parent.left
         anchors.top: parent.top
-        color: "#7d7d88"
+        color: "white"
         font.pixelSize: 13
+        opacity: 0.5
         text: "Queue · " + Player.queueCount
     }
 
@@ -43,7 +44,8 @@ Item {
             
             Rectangle {
                 anchors.fill: parent
-                color: row.index === Player.currentIndex ? "#20202c" : (rowMouse.containsMouse ? "#15151f" : "transparent")
+                color: "white"
+                opacity: row.index === Player.currentIndex ? 0.16 : (rowMouse.containsMouse ? 0.08 : 0.0)
                 radius: 10
             }
             Connections {
@@ -66,17 +68,19 @@ Item {
                 spacing: 2
 
                 Text {
-                    color: row.index === Player.currentIndex ? "white" : "#c9c9d2"
+                    color: "white"
                     elide: Text.ElideRight
                     font.pixelSize: 14
+                    opacity: row.index === Player.currentIndex ? 1.0 : 0.8
                     text: row.modelData ? row.modelData.title : ""
                     width: parent.width
                 }
 
                 Text {
-                    color: "#7d7d88"
+                    color: "white"
                     elide: Text.ElideRight
                     font.pixelSize: 12
+                    opacity: 0.5
                     text: row.modelData ? row.modelData.artist : ""
                     width: parent.width
                 }

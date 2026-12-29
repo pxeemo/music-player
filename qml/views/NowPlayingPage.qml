@@ -81,7 +81,7 @@ Item {
     }
 
     // Animated background built from the cover art. A faint dark scrim
-    // keeps white and grey text legible when the artwork is bright.
+    // keeps the white foreground legible when the artwork is bright.
     GradientMesh {
         anchors.fill: parent
         song: page.song
@@ -96,8 +96,9 @@ Item {
     Text {
         id: back
 
-        color: "#9b9ba4"
+        color: "white"
         font.pixelSize: 15
+        opacity: 0.6
         text: "\u2039  Songs"
         x: 48
         y: 40
@@ -185,19 +186,21 @@ Item {
                 }
 
                 Text {
-                    color: "#a0a0ac"
+                    color: "white"
                     elide: Text.ElideRight
                     font.pixelSize: 14
                     horizontalAlignment: Text.AlignHCenter
+                    opacity: 0.6
                     text: page.song ? page.song.artist : ""
                     width: parent.width
                 }
 
                 Text {
-                    color: "#ff8a8a"
+                    color: "white"
                     elide: Text.ElideRight
                     font.pixelSize: 12
                     horizontalAlignment: Text.AlignHCenter
+                    opacity: 0.8
                     text: Player.errorString
                     visible: Player.errorString.length > 0
                     width: parent.width
@@ -212,8 +215,9 @@ Item {
 
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        color: "#23232e"
+                        color: "white"
                         height: 4
+                        opacity: 0.2
                         radius: 2
                         width: parent.width
                     }
@@ -239,9 +243,10 @@ Item {
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    color: "#5c5c68"
+                    color: "white"
                     font.family: "monospace"
                     font.pixelSize: 13
+                    opacity: 0.5
                     text: page.formatTime(Player.position) + " / " + page.formatTime(Player.duration)
                 }
 
@@ -251,8 +256,9 @@ Item {
                     spacing: 28
 
                     Text {
-                        color: "#cfcfd8"
+                        color: "white"
                         font.pixelSize: 15
+                        opacity: 0.8
                         text: "Prev"
 
                         MouseArea {
@@ -276,8 +282,9 @@ Item {
                     }
 
                     Text {
-                        color: "#cfcfd8"
+                        color: "white"
                         font.pixelSize: 15
+                        opacity: 0.8
                         text: "Next"
 
                         MouseArea {
@@ -295,8 +302,9 @@ Item {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        color: "#8b8b96"
+                        color: "white"
                         font.pixelSize: 12
+                        opacity: 0.55
                         text: "Vol"
                     }
 
@@ -309,8 +317,9 @@ Item {
 
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
-                            color: "#23232e"
+                            color: "white"
                             height: 4
+                            opacity: 0.2
                             radius: 2
                             width: parent.width
                         }
@@ -348,8 +357,9 @@ Item {
                     spacing: 14
 
                     Text {
-                        color: page.lyricsOpen ? "white" : "#8b8b96"
+                        color: "white"
                         font.pixelSize: 13
+                        opacity: page.lyricsOpen ? 1.0 : 0.55
                         text: "Lyrics"
 
                         MouseArea {
@@ -360,8 +370,9 @@ Item {
                     }
 
                     Text {
-                        color: page.queueOpen ? "white" : "#8b8b96"
+                        color: "white"
                         font.pixelSize: 13
+                        opacity: page.queueOpen ? 1.0 : 0.55
                         text: "Queue"
 
                         MouseArea {
@@ -372,8 +383,9 @@ Item {
                     }
 
                     Text {
-                        color: page.repeatActive ? "white" : "#8b8b96"
+                        color: "white"
                         font.pixelSize: 13
+                        opacity: page.repeatActive ? 1.0 : 0.55
                         text: Player.repeatMode === Player.RepeatOne ? "Repeat 1" : (Player.repeatMode === Player.RepeatAll ? "Repeat all" : "Repeat")
 
                         MouseArea {
@@ -384,8 +396,9 @@ Item {
                     }
 
                     Text {
-                        color: Player.shuffle ? "white" : "#8b8b96"
+                        color: "white"
                         font.pixelSize: 13
+                        opacity: Player.shuffle ? 1.0 : 0.55
                         text: "Shuffle"
 
                         MouseArea {
@@ -400,8 +413,9 @@ Item {
                     }
 
                     Text {
-                        color: page.showRaw ? "white" : "#8b8b96"
+                        color: "white"
                         font.pixelSize: 13
+                        opacity: page.showRaw ? 1.0 : 0.55
                         text: "Raw"
 
                         MouseArea {
@@ -435,8 +449,9 @@ Item {
             Text {
                 anchors.left: parent.left
                 anchors.top: parent.top
-                color: "#7d7d88"
+                color: "white"
                 font.pixelSize: 13
+                opacity: 0.5
                 text: page.lyricsTitle + (page.showRaw ? " \u00b7 raw" : "")
             }
 

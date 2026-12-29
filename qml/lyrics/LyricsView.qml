@@ -38,9 +38,11 @@ Item {
     readonly property real lineSize: Math.max(22, Math.min(35, width * 0.082))
 
     property real sizeReduce: 0.94           // how much smaller the unsung line gets
-    // Opacity of a timed row that is not the current one. Shared with
-    // KaraokeLine, so a line-level row fades exactly like a synced one.
+    // Opacity of a timed row that is not the current one. Sung lines keep this
+    // opacity; unsung text uses `unsungDim` so it is always clearly lower than
+    // any sung text. Shared with KaraokeLine so plain and synced rows match.
     property real inactiveDim: 0.6
+    property real unsungDim: 0.4
     // Untimed lyrics are read like a block of text rather than a lyric sheet,
     // so they use a much smaller font and tighter spacing than the synced rows.
     property real untimedScale: 0.55
@@ -49,29 +51,25 @@ Item {
     onFirstActiveRowChanged: if (root.firstActiveRow >= 0)
         scroller.centerOn(root.firstActiveRow)
 
-    // Colour of one plain row, by kind and whether it has been reached. A
-    // finished line keeps the full-strength colour and only loses opacity, so
-    // past and active lines read the same, like a karaoke line. With no timing
-    // at all every line is simply normal text.
-    function rowColor(item) {
+    // Everything is pure white; only opacity distinguishes active, unsung and
+    // inactive rows. A finished line keeps the full white colour and just
+    // loses opacity, so past and active lines read the same, like a karaoke
+    // line. With no timing at all every line is simply normal text.
+    function rowOpacity(item) {
         var row = item.modelData;
         if (row.isSection || row.isInstrumental)
-            return "#5c5c68";
-        if (!root.timed) {
-            if (row.isMain || row.isTranslation)
-                return "#c9c9d2";
-            return "#8b8b96";
-        }
-        if (item.active || item.sung) {
-            if (row.isMain || row.isTranslation)
-                return "#ffffff";
-            if (row.isBackground)
-                return "#dcdce6";
-            return "#c9c9d2";
-        }
-        if (row.isMain || row.isTranslation)
-            return "#9b9ba4";
-        return "#6f6f7c";
+            return 0.4;
+        if (!root.timed || row.activeStartMs < 0)
+            return row.isBackground ? 0.6 : 0.8;
+        if (!item.active && !item.sung)
+            return root.unsungDim;
+        if (row.isTranslation)
+            return root.inactiveDim;
+        if (!item.active)
+            return root.inactiveDim;
+        if (row.isBackground)
+            return 0.8;
+        return 1.0;
     }
 
     Flickable {
@@ -135,14 +133,8 @@ Item {
                     readonly property bool active: root.timed && modelData.activeStartMs >= 0
                         && root.effectivePositionMs >= modelData.activeStartMs
                         && (modelData.activeEndMs < 0 || root.effectivePositionMs < modelData.activeEndMs)
-                    // The line has finished: keep its full colour but let it fade,
-                    // the way a fully sung karaoke line does.
                     readonly property bool sung: root.timed && modelData.activeStartMs >= 0
                         && modelData.activeEndMs >= 0 && root.effectivePositionMs >= modelData.activeEndMs
-                    // Untimed rows (and structural markers) never take part in
-                    // the active/unsung fade.
-                    readonly property bool fades: root.timed && modelData.activeStartMs >= 0
-                        && (modelData.isMain || modelData.isBackground || modelData.isTranslation)
                     readonly property bool untimedLyric: modelData.activeStartMs < 0
                         && (modelData.isMain || modelData.isBackground || modelData.isTranslation)
                     readonly property real textSize: {
@@ -158,11 +150,8 @@ Item {
                     Text {
                         id: label
 
-                        color: root.rowColor(rowItem)
-                        // Translations stay as dim while active as after being sung;
-                        // only the original line brightens to full strength.
-                        opacity: rowItem.fades && (!rowItem.active || rowItem.modelData.isTranslation)
-                            ? root.inactiveDim : 1.0
+                        color: "white"
+                        opacity: root.rowOpacity(rowItem)
                         font.italic: rowItem.modelData.isTranslation
                         font.pixelSize: rowItem.textSize
                         font.weight: rowItem.modelData.isMain ? Font.DemiBold : Font.Normal
@@ -176,13 +165,6 @@ Item {
 
                         scale: rowItem.active ? 1.0 : root.sizeReduce
                         transformOrigin: rowItem.modelData.alignEnd !== rowItem.modelData.isRtl ? Item.Right : Item.Left
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: root.transitionDuration
-                                easing.type: root.transitionTiming
-                            }
-                        }
 
                         Behavior on opacity {
                             NumberAnimation {
@@ -205,6 +187,7 @@ Item {
                         width: rowItem.width
                         active: rowItem.active
                         inactiveDim: root.inactiveDim
+                        unsungDim: root.unsungDim
                         alignEnd: rowItem.modelData.alignEnd
                         lineEnd: rowItem.modelData.lineEnd
                         lineStart: rowItem.modelData.lineStart
@@ -235,8 +218,9 @@ Item {
 
     Text {
         anchors.centerIn: parent
-        color: "#5c5c68"
+        color: "white"
         font.pixelSize: 15
+        opacity: 0.4
         text: "No lyrics available"
         visible: !root.document || root.document.empty
     }

@@ -18,8 +18,8 @@ layout(std140, binding = 0) uniform buf {
     float progress;     // 0..1 reading-order highlight position
     float edge;         // half-width of the soft boundary, in pixels
     float readingWidth; // length of the reading order, in pixels
-    float dim;          // 1 = active line, <1 = dimmed inactive line
-    float inactiveDim;  // the minimum of dim can get
+    float dim;          // 1 = active line, <1 = inactive line
+    float unsungDim;    // opacity of the part that has not been sung yet
     float glow;         // strength of the bright band at the playhead
     vec4  baseColor;    // colour of the part that has not been sung yet
     vec4  sungColor;    // colour of the part that has been sung

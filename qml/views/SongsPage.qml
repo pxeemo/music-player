@@ -40,8 +40,9 @@ Item {
         anchors.left: heading.left
         anchors.top: heading.bottom
         anchors.topMargin: 4
-        color: "#7d7d88"
+        color: "white"
         font.pixelSize: 14
+        opacity: 0.5
         text: MusicLibrary.scanning ? ("Scanning " + MusicLibrary.scanned + " / " + MusicLibrary.total) : (MusicLibrary.count + (MusicLibrary.count === 1 ? " track" : " tracks"))
     }
 
@@ -49,10 +50,11 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: 48
         anchors.top: heading.top
-        color: "#5c5c68"
+        color: "white"
         elide: Text.ElideLeft
         font.pixelSize: 12
         horizontalAlignment: Text.AlignRight
+        opacity: 0.4
         text: MusicLibrary.folder
         width: parent.width * 0.5
     }
@@ -86,20 +88,20 @@ Item {
 
             palette.base: "#15151f"
             palette.button: "#15151f"
-            palette.buttonText: "#d6d6de"
+            palette.buttonText: "white"
             palette.highlight: "#2a2a3a"
             palette.highlightedText: "white"
-            palette.text: "#d6d6de"
+            palette.text: "white"
             palette.window: "#15151f"
-            palette.windowText: "#d6d6de"
+            palette.windowText: "white"
         }
 
         TextField {
             id: search
 
-            color: "#d6d6de"
+            color: "white"
             placeholderText: "Search title, artist or album"
-            placeholderTextColor: "#6a6a76"
+            placeholderTextColor: Qt.rgba(1, 1, 1, 0.45)
             selectByMouse: true
             width: 300
 
@@ -108,7 +110,7 @@ Item {
             palette.base: "#15151f"
             palette.highlight: "#2a2a3a"
             palette.highlightedText: "white"
-            palette.text: "#d6d6de"
+            palette.text: "white"
         }
     }
 
@@ -177,9 +179,10 @@ Item {
                 }
 
                 Text {
-                    color: "#8b8b96"
+                    color: "white"
                     elide: Text.ElideRight
                     font.pixelSize: 13
+                    opacity: 0.55
                     text: row.modelData ? row.modelData.artist : ""
                     width: parent.width
                 }
@@ -191,9 +194,10 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 56
                 anchors.verticalCenter: parent.verticalCenter
-                color: "#6a6a76"
+                color: "white"
                 font.family: "monospace"
                 font.pixelSize: 13
+                opacity: 0.4
                 text: row.modelData ? page.formatTime(row.modelData.duration) : ""
             }
 
@@ -216,8 +220,9 @@ Item {
 
     Text {
         anchors.centerIn: parent
-        color: "#5c5c68"
+        color: "white"
         font.pixelSize: 15
+        opacity: 0.4
         text: "No matching songs"
         visible: !MusicLibrary.scanning && MusicLibrary.count === 0 && MusicLibrary.filterText.length > 0
     }
