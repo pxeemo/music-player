@@ -6,15 +6,15 @@ import QtQuick
 //
 //   Flow of Text words      -> ShaderEffectSource  (glyph texture)
 //   Repeater of gradients   -> ShaderEffectSource  (reading-order coordinate)
-//   ShaderEffect            -> recolours along the reading order
+//   ShaderEffect            -> sweeps opacity along the reading order
 //
 // A line may wrap onto several rows. The highlight follows the *reading order*,
 // not the screen's x axis: a second texture gives every fragment its position
 // along the reading order, and the shader compares that with `progress`. Without
 // this, a wrapped line would highlight both rows at the same x at once.
 //
-// Nothing about the text is rebuilt or recoloured on the CPU: the only value
-// that changes per frame is `progress`, a normalised 0..1 position.
+// Nothing about the text is rebuilt on the CPU: the only value that changes per
+// frame is `progress`, a normalised 0..1 position.
 //
 // Input is a list of timed words (`TimedWord`), so this renderer does not depend
 // on any particular lyrics source.
@@ -38,14 +38,8 @@ Item {
     // How far, in pixels, a word rises as it is sung.
     property real liftDistance: 2
 
-    // ---- appearance (all adjustable from QML) ----------------------------
-    // All lyric states are pure white; sung and unsung differ only in opacity
-    // (handled by the shader), never in colour.
-    property color baseColor: "#ffffff"      // not sung yet
-    property color sungColor: "#ffffff"      // the part that has been sung
-    property color glowColor: "#ffffff"      // bright band at the playhead
+    // ---- appearance (adjustable from QML) --------------------------------
     property real edge: 16                   // half-width of the soft boundary, in pixels
-    property real glow: 0.55                 // strength of the bright band
     property real sizeReduce: 0.94           // how much smaller the unsung line gets
     property int transitionDuration: 1000    // ms for the activate/deactivate tween
     property int transitionTiming: Easing.InOutQuart
@@ -53,7 +47,6 @@ Item {
         pixelSize: 42,
         weight: Font.DemiBold
     })
-    readonly property real pad: 0           // breathing room around the glyphs
 
     readonly property int wordCount: wordItems.count
     readonly property real wordSpacing: textFont.pixelSize * 0.3
@@ -66,10 +59,10 @@ Item {
     // dim tween is armed only while a line is current, so a new line snaps to
     // full strength straight away and then fades back down as the next one
     // takes over.
-    property real inactiveDim: 0.6
+    property real inactiveDim: 0.7
     // Unsung text (on the current line and on lines that have not started yet)
     // is dimmer than sung text.
-    property real unsungDim: 0.4
+    property real unsungDim: 0.2
     property real dim: active ? 1.0 : inactiveDim
 
     scale: active ? 1.0 : sizeReduce
@@ -99,16 +92,15 @@ Item {
 
         // A sung word rises by `liftDistance`, so leave that much room above the
         // flow; otherwise the ShaderEffectSource below would clip the glyphs.
-        height: flow.height + 2 * root.pad + root.liftDistance
+        height: flow.height + root.liftDistance
         width: root.width
 
         WordFlow {
             id: flow
 
-            width: root.width - 2 * root.pad
+            width: root.width
             wordSpacing: root.wordSpacing
-            x: root.pad
-            y: root.pad + root.liftDistance
+            y: root.liftDistance
 
             // WordFlow does the alignment itself, per wrapped row, so the line
             // is never offset here as well - offsetting on top of it would push
@@ -149,7 +141,7 @@ Item {
                     // syllable down - so it is left out there.
                     property bool joins: /[\u0600-\u06FF\u0700-\u08FF\u1800-\u18AF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(modelData.text)
 
-                    color: root.baseColor
+                    color: "white"
                     // Rebuilt from the animated pixelSize so the glyphs are
                     // re-rasterised crisp at every size instead of being scaled.
                     font: Qt.font({
@@ -280,10 +272,6 @@ Item {
         property real readingWidth: root.readingWidth
         property real dim: root.dim
         property real unsungDim: root.unsungDim
-        property real glow: root.glow
-        property color baseColor: root.baseColor
-        property color sungColor: root.sungColor
-        property color glowColor: root.glowColor
         property var source: textTexture
         property var coords: coordTexture
 

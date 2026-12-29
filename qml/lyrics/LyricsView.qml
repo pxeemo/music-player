@@ -2,13 +2,12 @@ pragma ComponentBehavior: Bound
 
 import Karaoke 1.0
 import QtQuick
-import QtQuick.Controls
 
 // The lyric sheet for one Song, driven by its structured lyrics document.
 //
 // Three cases, chosen per line:
 //   * untimed            -> plain normal text, no highlight
-//   * line-level timing  -> the line fades between unsung and sung colours
+//   * line-level timing  -> the line fades between unsung and sung opacity
 //   * word/syllable      -> KaraokeLine, the synced GPU sweep
 //
 // Background vocals and translations are their own smaller rows rather than
@@ -41,8 +40,8 @@ Item {
     // Opacity of a timed row that is not the current one. Sung lines keep this
     // opacity; unsung text uses `unsungDim` so it is always clearly lower than
     // any sung text. Shared with KaraokeLine so plain and synced rows match.
-    property real inactiveDim: 0.6
-    property real unsungDim: 0.4
+    property real inactiveDim: 0.7
+    property real unsungDim: 0.2
     // Untimed lyrics are read like a block of text rather than a lyric sheet,
     // so they use a much smaller font and tighter spacing than the synced rows.
     property real untimedScale: 0.55
@@ -52,9 +51,9 @@ Item {
         scroller.centerOn(root.firstActiveRow)
 
     // Everything is pure white; only opacity distinguishes active, unsung and
-    // inactive rows. A finished line keeps the full white colour and just
-    // loses opacity, so past and active lines read the same, like a karaoke
-    // line. With no timing at all every line is simply normal text.
+    // inactive rows. Finished lines fade to the inactive opacity while lines
+    // that have not started yet use the lower unsung opacity. With no timing at
+    // all every line is simply normal text.
     function rowOpacity(item) {
         var row = item.modelData;
         if (row.isSection || row.isInstrumental)
@@ -63,13 +62,9 @@ Item {
             return row.isBackground ? 0.6 : 0.8;
         if (!item.active && !item.sung)
             return root.unsungDim;
-        if (row.isTranslation)
+        if (row.isTranslation || !item.active)
             return root.inactiveDim;
-        if (!item.active)
-            return root.inactiveDim;
-        if (row.isBackground)
-            return 0.8;
-        return 1.0;
+        return row.isBackground ? 0.8 : 1.0;
     }
 
     Flickable {
@@ -127,7 +122,6 @@ Item {
                 delegate: Item {
                     id: rowItem
 
-                    required property int index
                     required property var modelData
 
                     readonly property bool active: root.timed && modelData.activeStartMs >= 0
@@ -192,6 +186,7 @@ Item {
                         lineEnd: rowItem.modelData.lineEnd
                         lineStart: rowItem.modelData.lineStart
                         position: Player.position
+                        sizeReduce: root.sizeReduce
                         textFont: Qt.font({
                             pixelSize: rowItem.textSize,
                             weight: Font.DemiBold

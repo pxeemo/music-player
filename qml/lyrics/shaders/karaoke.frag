@@ -1,6 +1,6 @@
 #version 440
 
-// Karaoke sweep: recolour the rendered glyphs along the reading order
+// Karaoke sweep: reveal the rendered white glyphs along the reading order
 // according to the continuously changing `progress` uniform. The glyph shape
 // comes entirely from the text texture, so the transparent background is never
 // touched.
@@ -21,10 +21,6 @@ layout(std140, binding = 0) uniform buf {
     float readingWidth; // length of the reading order, in pixels
     float dim;          // 1 = active line, <1 = inactive line
     float unsungDim;    // opacity of the part that has not been sung yet
-    float glow;         // strength of the bright band at the playhead
-    vec4  baseColor;    // colour of the part that has not been sung yet
-    vec4  sungColor;    // colour of the part that has been sung
-    vec4  glowColor;    // colour of the bright band at the playhead
 };
 
 layout(binding = 1) uniform sampler2D source;
@@ -51,21 +47,13 @@ void main()
     else
         unsung = smoothstep(progress - edgeX, progress + edgeX, x);
 
-    // The sung part carries a bright band centred on the playback position.
-    vec3 sung = sungColor.rgb;
-    if (progress > 0.0 && progress < 1.0) {
-        float d = (x - progress) / max(edgeX, 1e-6);
-        sung = mix(sung, glowColor.rgb, exp(-d * d) * glow);
-    }
-
-    vec3 rgb = mix(sung, baseColor.rgb, unsung);
     // Past lines keep the inactive-line opacity, while unsung text (both on
     // the active line and in lines that have not started yet) uses its own,
-    // lower opacity.
+    // lower opacity. Text is always pure white, so only alpha varies.
     float opacity = mix(dim, unsungDim, unsung);
 
-    // Keep the glyph alpha so only text pixels are affected, and output
-    // premultiplied colour as Qt Quick expects.
+    // Keep the glyph alpha so only text pixels are affected, and output the
+    // premultiplied white colour Qt Quick expects.
     float a = txt.a * opacity * qt_Opacity;
-    fragColor = vec4(rgb * a, a);
+    fragColor = vec4(a);
 }
