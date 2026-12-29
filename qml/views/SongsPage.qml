@@ -47,9 +47,34 @@ Item {
     }
 
     Text {
+        id: settingsLink
+
         anchors.right: parent.right
         anchors.rightMargin: 48
         anchors.top: heading.top
+        anchors.topMargin: 8
+        color: "white"
+        font.pixelSize: 15
+        opacity: settingsMouse.containsMouse ? 1.0 : 0.65
+        text: "Settings"
+
+        MouseArea {
+            id: settingsMouse
+
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            hoverEnabled: true
+            onClicked: page.stackView.push(Qt.resolvedUrl("SettingsPage.qml"), {
+                "stackView": page.stackView
+            })
+        }
+    }
+
+    Text {
+        anchors.right: parent.right
+        anchors.rightMargin: 48
+        anchors.top: settingsLink.bottom
+        anchors.topMargin: 6
         color: "white"
         elide: Text.ElideLeft
         font.pixelSize: 12

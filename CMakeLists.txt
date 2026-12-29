@@ -25,6 +25,8 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(karaoke
     src/main.cpp
+    src/ui/settings.h
+    src/ui/settings.cpp
     src/ui/wheelscrollfilter.h
     src/ui/wheelscrollfilter.cpp
 )
@@ -52,6 +54,8 @@ qt_add_shaders(karaoke "karaoke_mesh_shaders"
         qml/nowplaying/shaders/blur.frag
         qml/nowplaying/shaders/present.vert
         qml/nowplaying/shaders/present.frag
+        qml/nowplaying/shaders/gradientmesh.vert
+        qml/nowplaying/shaders/gradientmesh.frag
 )
 
 # The QML module: everything under `qml/`, plus the C++ types marked with
@@ -68,6 +72,7 @@ qt_add_qml_module(karaoke
         # screens
         qml/views/SongsPage.qml
         qml/views/NowPlayingPage.qml
+        qml/views/SettingsPage.qml
 
         # shared visual components
         qml/components/Artwork.qml
@@ -78,7 +83,9 @@ qt_add_qml_module(karaoke
         qml/lyrics/KaraokeLine.qml
 
         # now-playing feature
+        qml/nowplaying/BlurredArtwork.qml
         qml/nowplaying/GradientMesh.qml
+        qml/nowplaying/LyricsBackground.qml
         qml/nowplaying/QueuePanel.qml
         qml/nowplaying/RawLyricsView.qml
 
@@ -120,6 +127,7 @@ target_include_directories(karaoke
         ${CMAKE_CURRENT_SOURCE_DIR}/src/lyrics
         ${CMAKE_CURRENT_SOURCE_DIR}/src/library
         ${CMAKE_CURRENT_SOURCE_DIR}/src/playback
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
 )
 
 target_link_libraries(karaoke PRIVATE

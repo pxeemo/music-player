@@ -80,9 +80,9 @@ Item {
         color: "#08080c"
     }
 
-    // Animated background built from the cover art. A faint dark scrim
-    // keeps the white foreground legible when the artwork is bright.
-    GradientMesh {
+    // Animated background chosen in Settings. A faint dark scrim keeps the
+    // white foreground legible when the artwork is bright.
+    LyricsBackground {
         anchors.fill: parent
         song: page.song
     }

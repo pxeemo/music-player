@@ -23,7 +23,7 @@ layout(std140, binding = 0) uniform buf {
 layout(binding = 1) uniform sampler2D source;
 
 // Covers more than four standard deviations at the resolution used by
-// GradientMesh.qml.
+// BlurredArtwork.qml.
 const int Radius = 96;
 
 // Reflect coordinates at the texture edges. Clamping would repeat the single
