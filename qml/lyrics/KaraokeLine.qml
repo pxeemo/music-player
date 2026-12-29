@@ -26,27 +26,24 @@ Item {
     // Timed fragments for a synced line, in reading order. Items expose
     // `text`, `start`, `end` and `continues` (true for a syllable that belongs
     // to the word before it, so it is drawn flush against it).
-    property var words: []
-    property real lineStart: 0
-    property real lineEnd: 0
-    property real position: 0        // playback clock, in seconds
-    property bool active: false
-    property bool rtl: false
+    property var words
+    property real lineStart
+    property real lineEnd
+    property real position          // playback clock, in seconds
+    property bool active
+    property bool rtl
     // Align the line to the reading end (right for LTR, left for RTL), used to
     // put different singers on opposite sides.
-    property bool alignEnd: false
+    property bool alignEnd
     // How far, in pixels, a word rises as it is sung.
     property real liftDistance: 2
 
     // ---- appearance (adjustable from QML) --------------------------------
     property real edge: 16                   // half-width of the soft boundary, in pixels
-    property real sizeReduce: 0.94           // how much smaller the unsung line gets
-    property int transitionDuration: 1000    // ms for the activate/deactivate tween
-    property int transitionTiming: Easing.InOutQuart
-    property font textFont: Qt.font({
-        pixelSize: 42,
-        weight: Font.Bold
-    })
+    property real sizeReduce             // how much smaller the unsung line gets
+    property int transitionDuration      // ms for the activate/deactivate tween
+    property int transitionTiming
+    property font textFont
 
     readonly property int wordCount: wordItems.count
     readonly property real wordSpacing: textFont.pixelSize * 0.3
@@ -59,10 +56,10 @@ Item {
     // dim tween is armed only while a line is current, so a new line snaps to
     // full strength straight away and then fades back down as the next one
     // takes over.
-    property real inactiveDim: 0.7
+    property real inactiveDim
     // Unsung text (on the current line and on lines that have not started yet)
     // is dimmer than sung text.
-    property real unsungDim: 0.2
+    property real unsungDim
     property real dim: active ? 1.0 : inactiveDim
 
     scale: active ? 1.0 : sizeReduce
@@ -146,8 +143,9 @@ Item {
                     // re-rasterised crisp at every size instead of being scaled.
                     font: Qt.font({
                         family: root.textFont.family ? root.textFont.family : "",
-                        weight: root.textFont.weight,
-                        pixelSize: root.textFont.pixelSize
+                        pixelSize: root.textFont.pixelSize,
+                        styleName: "",
+                        weight: root.textFont.weight
                     })
                     lineHeight: 1.0
                     text: (continues && joins ? "\u200D" : "")

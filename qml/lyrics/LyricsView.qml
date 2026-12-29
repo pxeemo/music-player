@@ -40,8 +40,8 @@ Item {
     // Opacity of a timed row that is not the current one. Sung lines keep this
     // opacity; unsung text uses `unsungDim` so it is always clearly lower than
     // any sung text. Shared with KaraokeLine so plain and synced rows match.
-    property real inactiveDim: 0.7
-    property real unsungDim: 0.2
+    property real inactiveDim: 0.65
+    property real unsungDim: 0.25
     // Untimed lyrics are read like a block of text rather than a lyric sheet,
     // so they use a much smaller font and tighter spacing than the synced rows.
     property real untimedScale: 0.55
@@ -148,6 +148,7 @@ Item {
                         opacity: root.rowOpacity(rowItem)
                         font.italic: rowItem.modelData.isTranslation
                         font.pixelSize: rowItem.textSize
+                        font.styleName: ""
                         font.weight: Font.Bold
                         lineHeight: 1.0
                         horizontalAlignment: rowItem.modelData.alignEnd !== rowItem.modelData.isRtl ? Text.AlignRight : Text.AlignLeft
@@ -189,6 +190,7 @@ Item {
                         sizeReduce: root.sizeReduce
                         textFont: Qt.font({
                             pixelSize: rowItem.textSize,
+                            styleName: "",
                             weight: Font.Bold
                         })
                         transitionDuration: root.transitionDuration
