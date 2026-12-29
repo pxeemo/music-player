@@ -447,21 +447,31 @@ Item {
                 text: page.lyricsTitle + (page.showRaw ? " \u00b7 raw" : "")
             }
 
+            // Keep the lyrics at their fully-open width while the pane itself
+            // clips open or closed. Following the panel width would re-wrap
+            // every line (and resize the shader textures) on every frame of
+            // the animation.
             LyricsView {
-                anchors.fill: parent
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.top: parent.top
                 anchors.topMargin: 26
                 song: page.song
                 visible: !page.showRaw
+                width: page.lyricsPaneWidth
             }
 
             // Raw lyrics for debug
             RawLyricsView {
-                anchors.fill: parent
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.top: parent.top
                 anchors.topMargin: 26
                 emptyText: "(no parsed lyrics document)"
                 monospace: true
                 text: page.song && page.song.document ? page.song.document.debugText : ""
                 visible: page.showRaw
+                width: page.lyricsPaneWidth
             }
         }
     }
