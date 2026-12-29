@@ -148,7 +148,7 @@ Item {
                         opacity: root.rowOpacity(rowItem)
                         font.italic: rowItem.modelData.isTranslation
                         font.pixelSize: rowItem.textSize
-                        font.weight: rowItem.modelData.isMain ? Font.DemiBold : Font.Normal
+                        font.weight: Font.Bold
                         lineHeight: 1.0
                         horizontalAlignment: rowItem.modelData.alignEnd !== rowItem.modelData.isRtl ? Text.AlignRight : Text.AlignLeft
                         text: rowItem.modelData.text
@@ -189,7 +189,7 @@ Item {
                         sizeReduce: root.sizeReduce
                         textFont: Qt.font({
                             pixelSize: rowItem.textSize,
-                            weight: Font.DemiBold
+                            weight: Font.Bold
                         })
                         transitionDuration: root.transitionDuration
                         transitionTiming: root.transitionTiming

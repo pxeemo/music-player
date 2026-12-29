@@ -45,7 +45,7 @@ Item {
     property int transitionTiming: Easing.InOutQuart
     property font textFont: Qt.font({
         pixelSize: 42,
-        weight: Font.DemiBold
+        weight: Font.Bold
     })
 
     readonly property int wordCount: wordItems.count
