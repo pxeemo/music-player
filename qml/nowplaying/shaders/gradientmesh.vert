@@ -14,7 +14,6 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     float time;
     float aspect;
-    float seed;
     float weight1;
     float weight2;
     float weight3;

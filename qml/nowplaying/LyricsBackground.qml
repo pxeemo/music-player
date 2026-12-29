@@ -25,6 +25,7 @@ Item {
         id: blurredComponent
 
         BlurredArtwork {
+            anchors.fill: parent
             song: root.song
         }
     }
@@ -33,6 +34,7 @@ Item {
         id: meshComponent
 
         GradientMesh {
+            anchors.fill: parent
             song: root.song
         }
     }
@@ -41,6 +43,7 @@ Item {
         id: solidComponent
 
         Rectangle {
+            anchors.fill: parent
             color: "#08080c"
         }
     }

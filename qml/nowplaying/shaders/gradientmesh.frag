@@ -2,9 +2,9 @@
 
 // Cover-derived flowing colour field, inspired by a Shadertoy-style noise
 // rotated gradient. Palette colours are laid out in bands whose area follows
-// each colour's share of the cover, then rotated and gently warped so the
-// bands drift across the screen. Boundaries are broad, smooth washes almost
-// all the time; now and then a random slow focus tightens them a little.
+// each colour's share of the cover, then rotated, warped and rippled so the
+// bands drift across the screen. Boundaries stay soft washes almost all the
+// time, briefly tightening into a more defined edge only at rare focus peaks.
 //
 // Everything is procedural and evaluated per fragment, so no textures are
 // sampled and the only per-frame update is the `time` uniform.
@@ -17,7 +17,6 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     float time;
     float aspect;
-    float seed;
     float weight1;
     float weight2;
     float weight3;
@@ -70,13 +69,13 @@ float bandCoord(vec2 p, vec2 dir, float angle, float ratio)
     return clamp(0.5 + dot(p, dir) / (2.0 * max(radius, 1e-4)), 0.0, 1.0);
 }
 
-// Rare sharpening moments picked by slow, seeded noise. The value noise mostly
-// sits between 0.3 and 0.7, so the top of that range makes the boundaries
-// tighten briefly and irregularly.
-float crispness(float time, float seed)
+// Crispness in [0, 1]: almost always zero, so boundaries stay soft washes.
+// Only around the peak of a slow, barely wandering focus wave does a patch
+// briefly tighten into a defined edge.
+float crispness(vec2 p, float t, float phase)
 {
-    float focus = noise(vec2(seed * 2.73 + time * 0.055, 4.4));
-    return smoothstep(0.59, 0.68, focus);
+    float focus = sin(t * 0.27 + phase + dot(p, vec2(0.45, 0.35)));
+    return smoothstep(0.98, 1.0, focus);
 }
 
 // Mix mask for one palette band. `share` is the fraction of the remaining
@@ -89,7 +88,7 @@ float boundary(float s, float share, float enabled, float crisp)
     if (share >= 0.999)
         return 1.0;
     float threshold = 1.0 - share;
-    float halfWidth = min(mix(0.055, share, 1.0 - crisp), share);
+    float halfWidth = min(mix(0.03, share, 1.0 - crisp), share);
     return smoothstep(threshold - halfWidth, threshold + halfWidth, s);
 }
 
@@ -98,28 +97,22 @@ void main()
     vec2 uv = qt_TexCoord0;
     float ratio = max(aspect, 1e-3);
 
-    // Random resting orientation per launch, a steady slow turn, and a noisy
-    // wobble so the rotation never settles into a predictable cycle.
-    float angle = (noise(vec2(seed * 5.13, 3.7)) - 0.5) * 6.2831853;
-    angle += time * 0.05;
-    angle += (noise(vec2(seed * 3.71 + time * 0.035, 9.2)) - 0.5) * 1.8;
-
-    // Aspect-correct the centred canvas, then rotate it.
+    // Start centred, then rotate the field with a noise-driven angle while
+    // keeping the aspect correction.
     vec2 tuv = uv - 0.5;
+    float degree = noise(vec2(time * 0.035, tuv.x * tuv.y));
+    float angle = radians((degree - 0.25) * 720.0 + 180.0);
     tuv.y *= 1.0 / ratio;
     tuv *= rotate2d(angle);
     tuv.y *= ratio;
 
-    // Smooth, low-frequency domain warp. No high-frequency ripples: the
-    // boundaries bend into broad curves instead of becoming wavy.
-    float t = time * 0.42;
-    vec2 warp1 = vec2(
-        noise(vec2(tuv.x * 0.95 + seed * 1.7 + 3.1, tuv.y * 0.95 + t * 0.20)),
-        noise(vec2(tuv.x * 0.95 - t * 0.17, tuv.y * 0.95 + seed * 2.3 + 7.7))) - 0.5;
-    vec2 warp2 = vec2(
-        noise(vec2(tuv.x * 1.80 + seed * 3.1 + 11.3, tuv.y * 1.80 - t * 0.25)),
-        noise(vec2(tuv.x * 1.80 + t * 0.22, tuv.y * 1.80 + seed * 2.9 + 4.1))) - 0.5;
-    tuv += warp1 * 0.35 + warp2 * 0.09;
+    // Ripples and a little noise keep the bands moving like a fluid field.
+    float t = time * 0.32;
+    float frequency = 8.0;
+    float amplitude = 100.0;
+    tuv.x += sin(tuv.y * frequency + t) / amplitude;
+    tuv.y += sin(tuv.x * frequency * 1.5 + t) / (amplitude * 0.5);
+    tuv += (noise(tuv * 10.0 + t) - 0.5) * 0.1;
 
     // Palette colours are ordered from most to least prominent. Each new
     // colour claims its share of what is left, so a mostly black cover stays
@@ -146,18 +139,20 @@ void main()
     float s4 = bandCoord(tuv, vec2(1.0, -0.8), angle, ratio);
     float s5 = bandCoord(tuv, vec2(-0.65, 1.0), angle, ratio);
 
-    float crisp = crispness(time, seed);
-
     vec3 col = color1.rgb;
-    col = mix(col, color2.rgb, boundary(s2, share2, active2, crisp));
-    col = mix(col, color3.rgb, boundary(s3, share3, active3, crisp));
-    col = mix(col, color4.rgb, boundary(s4, share4, active4, crisp));
-    col = mix(col, color5.rgb, boundary(s5, share5, active5, crisp));
+    col = mix(col, color2.rgb,
+              boundary(s2, share2, active2, crispness(tuv, t, 0.0)));
+    col = mix(col, color3.rgb,
+              boundary(s3, share3, active3, crispness(tuv, t, 0.12)));
+    col = mix(col, color4.rgb,
+              boundary(s4, share4, active4, crispness(tuv, t, 0.24)));
+    col = mix(col, color5.rgb,
+              boundary(s5, share5, active5, crispness(tuv, t, 0.36)));
 
     // Pure palette fields do not wash out towards grey as much as summed
     // blobs did, so only a small saturation lift is needed.
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(vec3(luma), col, 1.12);
+    col = mix(vec3(luma), col, 1.08);
 
     // Keep the overall brightness close to the cover while gently dimming the
     // edges so controls and lyrics stay readable.
