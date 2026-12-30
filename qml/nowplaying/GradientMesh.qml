@@ -12,6 +12,9 @@ ShaderEffect {
     property var song
     property real time: 0
     property real aspect: height > 0 ? width / height : 1.6
+    // Set to Player.playing by the now-playing background; freezes the drift
+    // when paused/stopped.
+    property bool animating: true
 
     readonly property var coverPalette: root.song ? root.song.palette : []
     readonly property var coverWeights: root.song ? root.song.paletteWeights : []
@@ -41,8 +44,25 @@ ShaderEffect {
     Behavior on weight4 { NumberAnimation { duration: 900; easing.type: Easing.InOutQuad } }
     Behavior on weight5 { NumberAnimation { duration: 900; easing.type: Easing.InOutQuad } }
 
-    FrameAnimation {
-        running: root.visible
-        onTriggered: root.time += frameTime
+    // Cap the slow drift at 20 fps, matching the blurred backdrop, and stop it
+    // entirely when playback is paused or stopped.
+    property double lastTick: 0
+    Timer {
+        interval: 50
+        repeat: true
+        running: root.visible && root.animating
+        triggeredOnStart: true
+
+        onRunningChanged: {
+            if (!running)
+                root.lastTick = 0;
+        }
+
+        onTriggered: {
+            var now = Date.now();
+            if (root.lastTick > 0)
+                root.time += Math.min(0.1, (now - root.lastTick) / 1000);
+            root.lastTick = now;
+        }
     }
 }

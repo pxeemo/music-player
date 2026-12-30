@@ -40,8 +40,8 @@ Item {
     // Opacity of a timed row that is not the current one. Sung lines keep this
     // opacity; unsung text uses `unsungDim` so it is always clearly lower than
     // any sung text. Shared with KaraokeLine so plain and synced rows match.
-    property real inactiveDim: 0.65
-    property real unsungDim: 0.25
+    property real inactiveDim: 0.60
+    property real unsungDim: 0.30
     // Untimed lyrics are read like a block of text rather than a lyric sheet,
     // so they use a much smaller font and tighter spacing than the synced rows.
     property real untimedScale: 0.55

@@ -11,6 +11,13 @@
 #include <gst/gst.h>
 #include <gst/pbutils/missing-plugins.h>
 
+namespace {
+// Poll faster while playing for a smooth lyric sweep, slowly while paused so a
+// pending seek still settles.
+constexpr int PlayingPollMs = 33;
+constexpr int PausedPollMs = 250;
+} // namespace
+
 Player::Player(QObject *parent) : QObject(parent)
 {
     gst_init(nullptr, nullptr);
@@ -36,9 +43,9 @@ Player::Player(QObject *parent) : QObject(parent)
 
     m_bus = gst_element_get_bus(m_playbin);
 
-    m_pollTimer.setInterval(10);
+    // The poll timer is started by updatePolling() once a track is loaded.
+    m_pollTimer.setInterval(PlayingPollMs);
     connect(&m_pollTimer, &QTimer::timeout, this, &Player::poll);
-    m_pollTimer.start();
 }
 
 Player::~Player()
@@ -161,11 +168,13 @@ void Player::loadCurrent()
     gst_element_set_state(m_playbin, GST_STATE_PLAYING);
 
     m_playing = true;
+    updatePolling();
     emit playingChanged();
 }
 
 void Player::stopInternal()
 {
+    m_pollTimer.stop();
     if (m_playbin)
         gst_element_set_state(m_playbin, GST_STATE_NULL);
     if (m_playing) {
@@ -187,7 +196,19 @@ void Player::setPlaying(bool playing)
     m_playing = playing;
     if (m_playbin)
         gst_element_set_state(m_playbin, playing ? GST_STATE_PLAYING : GST_STATE_PAUSED);
+    updatePolling();
     emit playingChanged();
+}
+
+void Player::updatePolling()
+{
+    if (!m_playbin || !m_bus || m_index < 0 || m_stopped) {
+        m_pollTimer.stop();
+        return;
+    }
+    const int interval = m_playing ? PlayingPollMs : PausedPollMs;
+    if (!m_pollTimer.isActive() || m_pollTimer.interval() != interval)
+        m_pollTimer.start(interval);
 }
 
 void Player::setStopped(bool stopped)
@@ -195,6 +216,7 @@ void Player::setStopped(bool stopped)
     if (m_stopped == stopped)
         return;
     m_stopped = stopped;
+    updatePolling();
     emit stoppedChanged();
 }
 
@@ -395,6 +417,7 @@ void Player::poll()
                 g_error_free(error);
             g_free(debug);
             m_playing = false;
+            m_pollTimer.stop();
             emit playingChanged();
             emit errorStringChanged();
             gst_element_set_state(m_playbin, GST_STATE_NULL);

@@ -26,6 +26,7 @@ Item {
 
         BlurredArtwork {
             anchors.fill: parent
+            animating: Player.playing
             song: root.song
         }
     }
@@ -35,6 +36,7 @@ Item {
 
         GradientMesh {
             anchors.fill: parent
+            animating: Player.playing
             song: root.song
         }
     }

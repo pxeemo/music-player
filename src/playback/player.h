@@ -108,6 +108,7 @@ class Player : public QObject {
     void advance(bool automatic);
     void shuffleQueue();
     void poll();
+    void updatePolling();
     void updatePosition();
     void updateDuration();
 

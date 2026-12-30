@@ -8,14 +8,17 @@ import QtQuick.Window
 //   cover art -> 4 rotating/orbiting copies -> blur -> warp + colour grade
 //
 // The layer composition and separable Gaussian blur run in a 256 px square
-// offscreen buffer. Only the final warped, graded pass runs at full resolution,
-// and it is driven at 30 fps like the reference rather than at the display
-// refresh rate.
+// offscreen buffer. Only the final warped, graded pass runs at full resolution.
+// The backdrop animates at 20 fps and only while playback is active, so a
+// paused or stopped now-playing screen costs no rendering work.
 Item {
     id: root
 
     property var song
     property real time: 0
+    // Set to Player.playing by the now-playing background; freezes the animation
+    // when paused/stopped without changing the current frame.
+    property bool animating: true
 
     // The virtual "artwork" fed to the shader: the embedded cover when there is
     // one, otherwise the same gradient fallback used by the cover widget.
@@ -231,7 +234,9 @@ Item {
         id: artTexture
 
         hideSource: true
-        live: true
+        // The cover item only changes on track/crossfade, so do not rasterise
+        // its 512 px texture again on every animation frame.
+        live: false
         opacity: 0
         smooth: true
         sourceItem: artItem
@@ -347,14 +352,14 @@ Item {
         vertexShader: "qrc:/shaders/present.vert.qsb"
     }
 
-    // Run the backdrop at the reference's 30 fps instead of the display
-    // refresh rate. Setting root.time is what invalidates the shader chain;
-    // with no time change, Qt Quick leaves the scene untouched.
+    // Run the backdrop at 20 fps instead of the display refresh rate. Setting
+    // root.time is what invalidates the shader chain; with no time change, Qt
+    // Quick leaves the scene untouched.
     property double lastTick: 0
     Timer {
-        interval: 33
+        interval: 50
         repeat: true
-        running: root.visible
+        running: root.visible && root.animating
         triggeredOnStart: true
 
         onRunningChanged: {
