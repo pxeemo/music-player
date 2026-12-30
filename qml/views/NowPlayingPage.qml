@@ -20,6 +20,11 @@ Item {
     // motion: -1 slides left for next, +1 slides right for previous.
     property Song shownSong: null
     property Song outgoingSong: null
+    // The next track waiting for its backdrop to decode before the transition
+    // starts. `backgroundSong` starts loading it immediately while the current
+    // artwork stays on screen.
+    property Song pendingSong: null
+    property Song backgroundSong: null
     property int transitionDirection: -1
     readonly property real trackSlideDistance: 32
 
@@ -67,33 +72,65 @@ Item {
         }
     }
 
-    Component.onCompleted: page.shownSong = page.song
+    Component.onCompleted: {
+        page.shownSong = page.song;
+        page.backgroundSong = page.song;
+    }
     onSongChanged: page.changeSong()
 
     function changeSong() {
         if (!page.song) {
             songTransition.stop();
+            page.pendingSong = null;
             page.outgoingSong = null;
             page.shownSong = null;
+            page.backgroundSong = null;
             currentSummary.x = 0;
             currentSummary.opacity = 1;
-            background.opacity = 1;
             return;
         }
         if (!page.shownSong) {
             page.shownSong = page.song;
+            page.backgroundSong = page.song;
+            page.pendingSong = null;
             return;
         }
-        if (page.song === page.shownSong)
+        if (page.song === page.shownSong) {
+            page.pendingSong = null;
+            if (page.backgroundSong !== page.shownSong)
+                page.backgroundSong = page.shownSong;
             return;
+        }
 
+        // Load the next backdrop first. The current art and metadata stay on
+        // screen until it is ready, then both transition together.
+        page.pendingSong = page.song;
+        page.backgroundSong = page.song;
+        Qt.callLater(page.checkTrackReady);
+    }
+
+    function checkTrackReady() {
+        var target = page.pendingSong;
+        if (!target || target !== page.song)
+            return;
+        if (page.shownSong === target) {
+            page.pendingSong = null;
+            return;
+        }
+        if (!background.ready)
+            return;
+        page.pendingSong = null;
+        page.startSongTransition(target);
+    }
+
+    function startSongTransition(target) {
         songTransition.stop();
 
         // Player reports +1 for next and -1 for previous; the artwork and
         // metadata slide the opposite way: left for next, right for previous.
         page.transitionDirection = Player.trackChangeDirection < 0 ? 1 : -1;
         page.outgoingSong = page.shownSong;
-        page.shownSong = page.song;
+        page.shownSong = target;
 
         outgoingSummary.x = 0;
         outgoingSummary.opacity = 1;
@@ -133,7 +170,16 @@ Item {
         id: background
 
         anchors.fill: parent
-        song: page.song
+        song: page.backgroundSong
+    }
+
+    Connections {
+        target: background
+
+        function onReadyChanged() {
+            if (background.ready)
+                page.checkTrackReady();
+        }
     }
 
     Rectangle {
@@ -271,31 +317,12 @@ Item {
                             to: 0
                         }
 
-                        SequentialAnimation {
-                            NumberAnimation {
-                                duration: 140
-                                easing.type: Easing.OutQuad
-                                property: "opacity"
-                                target: background
-                                to: 0
-                            }
-
-                            NumberAnimation {
-                                duration: 260
-                                easing.type: Easing.InOutQuad
-                                property: "opacity"
-                                target: background
-                                to: 1
-                            }
-                        }
-
                         onFinished: {
                             page.outgoingSong = null;
                             outgoingSummary.x = 0;
                             outgoingSummary.opacity = 0;
                             currentSummary.x = 0;
                             currentSummary.opacity = 1;
-                            background.opacity = 1;
                         }
                     }
                 }

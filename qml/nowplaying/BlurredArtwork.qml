@@ -19,6 +19,11 @@ Item {
     // Set to Player.playing by the now-playing background; freezes the animation
     // when paused/stopped without changing the current frame.
     property bool animating: true
+    // True once the current song's cover has decoded into a slot (or there is
+    // no cover, so the gradient fallback is already ready). The now-playing page
+    // waits for this before starting a track-change transition, so it can
+    // cross-fade from the old backdrop instead of dipping through black.
+    readonly property bool ready: artItem.ready
 
     // The virtual "artwork" fed to the shader: the embedded cover when there is
     // one, otherwise the same gradient fallback used by the cover widget.
@@ -74,6 +79,9 @@ Item {
         // Let the very first cover appear immediately; animate later changes.
         property bool animateChanges: false
         property bool hasShownArt: false
+        // True when the requested cover is visible (or its gradient fallback
+        // is the intended result and no cover needs to load).
+        property bool ready: false
 
         function slotAt(index) {
             return index === 0 ? slotA : slotB;
@@ -98,6 +106,18 @@ Item {
                     artItem.animateChanges = true;
                 });
             }
+            ready = true;
+        }
+
+        function failPending(index) {
+            if (pendingSlot !== index)
+                return;
+            pendingSlot = -1;
+            pendingUrl = "";
+            // No cover to show for this track: fall back to its gradient.
+            activeSlot = -1;
+            fadingSlot = -1;
+            ready = true;
         }
 
         function updateArtwork(url) {
@@ -113,15 +133,19 @@ Item {
                 // Fall back to the tinted gradient; fades the cover out.
                 activeSlot = -1;
                 fadingSlot = -1;
+                ready = true;
                 return;
             }
 
             var active = activeSlot !== -1 ? slotAt(activeSlot) : null;
-            if (active && active.source.toString() === url && active.status === Image.Ready)
+            if (active && active.source.toString() === url && active.status === Image.Ready) {
+                ready = true;
                 return;
+            }
 
             // Load into the hidden slot so the current cover stays visible while
             // the next one decodes, then cross-fade once it is ready.
+            ready = false;
             var targetIndex = activeSlot === 0 ? 1 : 0;
             var target = slotAt(targetIndex);
             pendingSlot = targetIndex;
@@ -189,7 +213,7 @@ Item {
                 if (status === Image.Ready)
                     artItem.promote(0);
                 else if (status === Image.Error || status === Image.Null)
-                    artItem.pendingSlot = -1;
+                    artItem.failPending(0);
             }
         }
 
@@ -225,7 +249,7 @@ Item {
                 if (status === Image.Ready)
                     artItem.promote(1);
                 else if (status === Image.Error || status === Image.Null)
-                    artItem.pendingSlot = -1;
+                    artItem.failPending(1);
             }
         }
     }

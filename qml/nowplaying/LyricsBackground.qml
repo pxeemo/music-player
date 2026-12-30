@@ -13,8 +13,14 @@ Item {
 
     property var song
     readonly property string method: Settings.lyricsBackground
+    // Blurred artwork waits for its cover to decode; the gradient/solid
+    // backdrops have no image to load and are ready immediately.
+    readonly property bool ready: root.method === "mesh" || root.method === "solid"
+        || (loader.item !== null && loader.item.ready === true)
 
     Loader {
+        id: loader
+
         anchors.fill: parent
         sourceComponent: root.method === "mesh" ? meshComponent
             : root.method === "solid" ? solidComponent
