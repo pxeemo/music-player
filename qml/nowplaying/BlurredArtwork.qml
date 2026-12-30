@@ -38,7 +38,7 @@ Item {
     // Blur standard deviation as a fraction of the square buffer side
     // (50/480 in the reference) and post-blur saturation.
     property real blurAmount: 20.0 / 480.0
-    property real saturation: 2.0
+    property real saturation: 1.0
     property real blackScrim: 0.4
     property real whiteScrim: 0.05
     property real grain: 0.02

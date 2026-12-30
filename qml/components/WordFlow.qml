@@ -119,9 +119,19 @@ Item {
     }
 
     // Gap between two neighbouring items in display order. The two syllables of
-    // one word stay flush whichever side the `continues` marker ends up on.
-    function gapBetween(left, right) {
-        return (left.continues === true || right.continues === true) ? 0 : wordSpacing
+    // one word stay flush whichever side the `continues` marker ends up on;
+    // two different words keep `wordSpacing` even right after a syllable. The
+    // reading order is what says which items belong together - in an RTL row
+    // the displayed left item is the one that carries `continues`.
+    function gapBetween(left, right, readingItems) {
+        for (var i = 0; i + 1 < readingItems.length; ++i) {
+            if (readingItems[i + 1].continues !== true)
+                continue;
+            if ((readingItems[i] === left && readingItems[i + 1] === right)
+                || (readingItems[i] === right && readingItems[i + 1] === left))
+                return 0
+        }
+        return wordSpacing
     }
 
     function relayout() {
@@ -236,7 +246,7 @@ Item {
 
                 x += itemWidth(item)
                 if (v + 1 < visual.length)
-                    x += gapBetween(item, visual[v + 1])
+                    x += gapBetween(item, visual[v + 1], current.items)
             }
 
             y += rowHeight + lineSpacing
