@@ -234,9 +234,7 @@ Item {
         id: artTexture
 
         hideSource: true
-        // The cover item only changes on track/crossfade, so do not rasterise
-        // its 512 px texture again on every animation frame.
-        live: false
+        live: true
         opacity: 0
         smooth: true
         sourceItem: artItem
