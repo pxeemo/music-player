@@ -76,9 +76,9 @@ Item {
         property string pendingUrl: ""
         property string url: root.artworkUrl
         property bool initialized: false
-        // Let the very first cover appear immediately; animate later changes.
+        // Let the very first cover appear immediately if it is already cached;
+        // everything after starts cross-fading.
         property bool animateChanges: false
-        property bool hasShownArt: false
         // True when the requested cover is visible (or its gradient fallback
         // is the intended result and no cover needs to load).
         property bool ready: false
@@ -97,15 +97,8 @@ Item {
             pendingSlot = -1;
             pendingUrl = "";
             activeSlot = index;
-            if (hasShownArt) {
-                if (previous !== -1 && previous !== index)
-                    fadingSlot = previous;
-            } else {
-                hasShownArt = true;
-                Qt.callLater(function() {
-                    artItem.animateChanges = true;
-                });
-            }
+            if (previous !== -1 && previous !== index)
+                fadingSlot = previous;
             ready = true;
         }
 
@@ -159,6 +152,9 @@ Item {
         Component.onCompleted: {
             initialized = true;
             updateArtwork(url);
+            Qt.callLater(function() {
+                artItem.animateChanges = true;
+            });
         }
 
         onUrlChanged: {
@@ -202,8 +198,7 @@ Item {
             }
 
             onOpacityChanged: {
-                if (opacity >= 0.999 && artItem.activeSlot === 0
-                        && artItem.fadingSlot === 0)
+                if (opacity >= 0.999 && artItem.activeSlot === 0)
                     artItem.fadingSlot = -1;
             }
 
@@ -238,8 +233,7 @@ Item {
             }
 
             onOpacityChanged: {
-                if (opacity >= 0.999 && artItem.activeSlot === 1
-                        && artItem.fadingSlot === 1)
+                if (opacity >= 0.999 && artItem.activeSlot === 1)
                     artItem.fadingSlot = -1;
             }
 
