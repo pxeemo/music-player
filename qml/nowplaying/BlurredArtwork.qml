@@ -14,6 +14,11 @@ import QtQuick.Window
 Item {
     id: root
 
+    // The final pass overscans in the vertex shader so warping never exposes
+    // uncovered corners. Clip it here so that overscan cannot spill outside
+    // the now-playing page during stack transitions.
+    clip: true
+
     property var song
     property real time: 0
     // Set to Player.playing by the now-playing background; freezes the animation
