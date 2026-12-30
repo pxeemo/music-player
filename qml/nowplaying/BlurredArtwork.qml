@@ -3,13 +3,12 @@ import QtQuick.Window
 
 // Apple Music-style blurred artwork background for the now-playing screen.
 //
-// The effect works from the actual cover art rather than a derived palette:
+// Modelled on the tvOS backdrop pipeline in amlbg:
 //
-//   cover art -> 4 rotating/orbiting copies -> twist -> blur -> saturate
+//   cover art -> 4 rotating/orbiting copies -> blur -> warp + colour grade
 //
-// All stages are GPU shaders. The composite, blur and twist run at a reduced
-// resolution so even a wide blur stays cheap; only the final saturation pass
-// runs at full resolution.
+// The layer composition and separable Gaussian blur run in a 256 px square
+// offscreen buffer. Only the final warped, graded pass runs at full resolution.
 Item {
     id: root
 
@@ -25,26 +24,24 @@ Item {
 
     readonly property real dpr: Screen.devicePixelRatio > 0
         ? Screen.devicePixelRatio : 1.0
-    // Long edge of the offscreen colour-field textures, in physical pixels.
-    // The Gaussian blur is very wide, so a small field holds all the detail
-    // that survives it and lets the kernel sample every texel.
-    readonly property real renderLongEdge: 192
-    readonly property real renderScale: Math.min(1.0,
-        renderLongEdge / (Math.max(1, root.width, root.height) * root.dpr))
-    readonly property real renderW: Math.max(1, root.width * renderScale)
-    readonly property real renderH: Math.max(1, root.height * renderScale)
-    readonly property real textureW: Math.max(1, root.renderW * root.dpr)
-    readonly property real textureH: Math.max(1, root.renderH * root.dpr)
+    // The reference pipeline renders its colour field into a 256 px square,
+    // independent of the window aspect. Item sizes are logical, so divide by
+    // dpr to keep the physical texture at 256 px on HiDPI screens.
+    readonly property real bufferPixels: 256
+    readonly property real bufferSize: bufferPixels / dpr
 
-    // Blur standard deviation as a fraction of the viewport's long edge.
-    property real blurAmount: 0.115
-    // Reference effect's AdjustmentFilter value.
-    property real saturation: 2.75
+    // Blur standard deviation as a fraction of the square buffer side
+    // (50/480 in the reference) and post-blur saturation.
+    property real blurAmount: 20.0 / 480.0
+    property real saturation: 2.0
+    property real blackScrim: 0.4
+    property real whiteScrim: 0.05
+    property real grain: 0.02
+    property real warpCrop: 0.8
 
     // Fallback colours, tweened when the track changes.
     property color fallbackColorA: root.song ? root.song.colorA : "#3a3a55"
     property color fallbackColorB: root.song ? root.song.colorB : "#141420"
-    readonly property color baseColor: fallbackColorA
 
     Behavior on fallbackColorA {
         ColorAnimation { duration: 500; easing.type: Easing.InOutQuad }
@@ -239,18 +236,16 @@ Item {
         wrapMode: ShaderEffectSource.ClampToEdge
     }
 
-    // ---- pass 1: layered covers + twist ----------------------------------
+    // ---- pass 1: four rotating/orbiting cover layers ---------------------
     ShaderEffect {
         id: compose
 
-        height: root.renderH
-        width: root.renderW
+        height: root.bufferSize
+        width: root.bufferSize
 
+        property real aspect: root.height > 0 ? root.width / root.height : 1.6
         property var art: artTexture
-        property color baseColor: root.baseColor
         property real time: root.time
-        property real viewH: root.height
-        property real viewW: root.width
 
         fragmentShader: "qrc:/shaders/mesh.frag.qsb"
         vertexShader: "qrc:/shaders/mesh.vert.qsb"
@@ -271,16 +266,15 @@ Item {
     ShaderEffect {
         id: blurH
 
-        height: root.renderH
-        width: root.renderW
+        height: root.bufferSize
+        width: root.bufferSize
 
         property real dirX: 1.0
         property real dirY: 0.0
-        property real sigma: root.blurAmount * Math.max(root.textureW,
-                                                        root.textureH)
+        property real sigma: root.blurAmount * root.bufferPixels
         property var source: composeTexture
-        property real texelX: 1.0 / root.textureW
-        property real texelY: 1.0 / root.textureH
+        property real texelX: 1.0 / root.bufferPixels
+        property real texelY: 1.0 / root.bufferPixels
 
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
         vertexShader: "qrc:/shaders/blur.vert.qsb"
@@ -301,15 +295,15 @@ Item {
     ShaderEffect {
         id: blurV
 
-        height: root.renderH
-        width: root.renderW
+        height: root.bufferSize
+        width: root.bufferSize
 
         property real dirX: 0.0
         property real dirY: 1.0
         property real sigma: blurH.sigma
         property var source: blurHTexture
-        property real texelX: 1.0 / root.textureW
-        property real texelY: 1.0 / root.textureH
+        property real texelX: 1.0 / root.bufferPixels
+        property real texelY: 1.0 / root.bufferPixels
 
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
         vertexShader: "qrc:/shaders/blur.vert.qsb"
@@ -326,12 +320,22 @@ Item {
         wrapMode: ShaderEffectSource.ClampToEdge
     }
 
-    // ---- pass 4: saturation + vignette at full resolution ----------------
+    // ---- pass 4: warp + colour grade at full resolution ------------------
     ShaderEffect {
         anchors.fill: parent
+        mesh: GridMesh {
+            resolution: Qt.size(64, 64)
+        }
 
+        property real blackScrim: root.blackScrim
+        property real crop: root.warpCrop
+        property real frame: Math.floor(root.time * 60) % 997
+        property real grain: root.grain
         property real saturation: root.saturation
         property var source: blurVTexture
+        property real viewH: root.height
+        property real viewW: root.width
+        property real whiteScrim: root.whiteScrim
 
         fragmentShader: "qrc:/shaders/present.frag.qsb"
         vertexShader: "qrc:/shaders/present.vert.qsb"

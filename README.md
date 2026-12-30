@@ -135,3 +135,8 @@ qml/
 
 C++ is formatted with `clang-format` using the repo's `.clang-format` (Qt-style:
 4 spaces, braces on the next line for functions).
+
+## Credits
+
+The now-playing blurred artwork background is modelled on the `tvos` backdrop
+pipeline from [amlbg](https://github.com/nurislamaibekuly/amlbg).

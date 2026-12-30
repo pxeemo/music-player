@@ -1,11 +1,11 @@
 #version 440
 
-// Separable Gaussian blur for the background's low-resolution passes.
+// Separable Gaussian blur for the square low-resolution backdrop buffer.
 //
-// Every pixel of the low-resolution source is sampled: leaving gaps between
-// taps makes the discrete Gaussian alias into a visible grid/checker pattern
-// that turns into flickering "disco" noise when the composite moves.
-// `dirX`/`dirY` select the horizontal or vertical pass.
+// Like the reference implementation this samples symmetric pairs around the
+// centre and treats out-of-bounds taps as zero while keeping their weight in
+// the normaliser. The resulting soft edge falloff is hidden by the overscan
+// in the final warp pass.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -22,17 +22,14 @@ layout(std140, binding = 0) uniform buf {
 
 layout(binding = 1) uniform sampler2D source;
 
-// Covers more than four standard deviations at the resolution used by
-// BlurredArtwork.qml.
-const int Radius = 96;
+// Three standard deviations for the reference sigma (50/480 of the 256 px
+// buffer).
+const int Radius = 80;
 
-// Reflect coordinates at the texture edges. Clamping would repeat the single
-// boundary texel for the entire half-kernel outside the texture, making the
-// corners follow that one pixel and flicker wildly on busy artwork.
-vec2 mirrorUV(vec2 uv)
+bool inside(vec2 uv)
 {
-    vec2 t = mod(abs(uv), 2.0);
-    return mix(t, 2.0 - t, step(vec2(1.0), t));
+    return uv.x >= 0.0 && uv.x <= 1.0
+        && uv.y >= 0.0 && uv.y <= 1.0;
 }
 
 void main()
@@ -40,15 +37,22 @@ void main()
     vec2 stepUV = vec2(texelX * dirX, texelY * dirY);
     float invSigma2 = 0.5 / max(sigma * sigma, 1e-6);
 
-    vec3 sum = vec3(0.0);
-    float weightSum = 0.0;
-    for (int i = -Radius; i <= Radius; ++i) {
-        float x = float(i);
-        float w = exp(-x * x * invSigma2);
-        sum += texture(source, mirrorUV(qt_TexCoord0 + stepUV * x)).rgb * w;
-        weightSum += w;
+    vec3 sum = texture(source, qt_TexCoord0).rgb;
+    float total = 1.0;
+
+    for (int i = 1; i <= Radius; ++i) {
+        float fi = float(i);
+        float w = exp(-fi * fi * invSigma2);
+        vec2 uvA = qt_TexCoord0 + stepUV * fi;
+        vec2 uvB = qt_TexCoord0 - stepUV * fi;
+
+        if (inside(uvA))
+            sum += texture(source, uvA).rgb * w;
+        if (inside(uvB))
+            sum += texture(source, uvB).rgb * w;
+        total += 2.0 * w;
     }
 
-    vec3 col = sum / weightSum;
+    vec3 col = sum / total;
     fragColor = vec4(col * qt_Opacity, qt_Opacity);
 }

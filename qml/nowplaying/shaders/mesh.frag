@@ -1,17 +1,14 @@
 #version 440
 
-// First pass of the now-playing background, modelled on Apple Music's
-// fullscreen visualiser as documented by Aadish Verma.
+// First pass of the now-playing background: the four rotating artwork layers
+// of the Apple Music tvOS backdrop (modelled on amlbg's `tvos` style).
 //
-// Four square copies of the cover art are stacked (125%, 80%, 50% and 25% of
-// the viewport's longer edge). The two smaller copies orbit the centre while
-// every copy rotates at its own speed. The composited stack is then twisted
-// around the centre: a point within `radius` of the centre is rotated by an
-// angle that grows quadratically towards the middle, which turns the
-// overlapping covers into slowly flowing colour shapes.
-//
-// This pass runs at a reduced resolution because the following blur passes
-// remove anything but the broad colour structure.
+// The layers are composited directly in this fragment shader rather than with
+// instanced geometry. Each layer is a square copy of the cover, rotated and
+// (for the smaller two) orbited around the centre. The composition runs in a
+// square offscreen buffer; `aspect` applies the same view correction as the
+// reference so the artwork stays square once the final pass stretches the
+// buffer across the window.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -20,12 +17,14 @@ layout(std140, binding = 0) uniform buf {
     mat4  qt_Matrix;
     float qt_Opacity;
     float time;
-    float viewW;
-    float viewH;
-    vec4  baseColor;
+    float aspect;
 };
 
 layout(binding = 1) uniform sampler2D art;
+
+const float LAYER_SCALE = 1.2;
+const float ORBIT_PERIOD = 60.0;
+const float TIME_SCALE = 0.5;
 
 vec2 rotate2d(vec2 v, float a)
 {
@@ -34,83 +33,66 @@ vec2 rotate2d(vec2 v, float a)
     return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
 }
 
-// Same twist as the reference shader: rotation angle falls off as the square
-// of the normalised distance from the centre.
-vec2 twistPoint(vec2 p, vec2 center, float radius, float angle)
+vec3 saturateBy(vec3 c, float amount)
 {
-    vec2 d = p - center;
-    float dist = length(d);
-    if (dist < radius) {
-        float ratio = (radius - dist) / radius;
-        d = rotate2d(d, ratio * ratio * angle);
-    }
-    return center + d;
+    return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, amount);
 }
 
-// Maps a point in screen space into a rotated square copy of the artwork.
-// Returns false when the point lies outside the copy.
-bool spriteUV(vec2 pos, vec2 center, float size, float angle, out vec2 uv)
+// Inverse of the layer transform in the reference: D * V * orbit * translate
+// * scale * rotate. `p` is in clip space with y pointing up.
+vec2 layerUV(vec2 p, float turn, float layerX, float layerY,
+             float period, bool orbits)
 {
-    vec2 local = rotate2d(pos - center, -angle) / size + 0.5;
-    uv = local;
-    return local.x >= 0.0 && local.x <= 1.0
-        && local.y >= 0.0 && local.y <= 1.0;
+    vec2 v = vec2(-p.x, p.y);
+    if (aspect >= 1.0)
+        v.y /= aspect;
+    else
+        v.x *= aspect;
+
+    if (orbits)
+        v = rotate2d(v, -turn / ORBIT_PERIOD);
+
+    v -= vec2(layerX, layerY) * LAYER_SCALE;
+    v *= -1.0 / LAYER_SCALE;
+    v = rotate2d(v, -turn / period);
+
+    return v * 0.5 + 0.5;
+}
+
+bool insideLayer(vec2 uv)
+{
+    return uv.x >= 0.0 && uv.x <= 1.0
+        && uv.y >= 0.0 && uv.y <= 1.0;
+}
+
+vec3 layerColor(vec2 uv)
+{
+    vec3 c = saturateBy(texture(art, uv).rgb, 2.5);
+    return clamp(c, 0.0, 1.0);
 }
 
 void main()
 {
-    vec2 p = vec2(qt_TexCoord0.x * viewW, qt_TexCoord0.y * viewH);
+    vec2 p = vec2(qt_TexCoord0.x * 2.0 - 1.0,
+                  1.0 - qt_TexCoord0.y * 2.0);
+    float turn = 6.28318530718 * time * TIME_SCALE;
 
-    // Reference speeds: +0.003, -0.008, -0.006 and +0.004 radians per
-    // 33.3 ms frame, converted to radians per second.
-    float a0 = time * 0.09;
-    float a1 = -time * 0.24;
-    float a2 = -time * 0.18;
-    float a3 = time * 0.12;
+    // Drawn back to front; the two rear layers are fully opaque, the two
+    // orbiting layers are 75% opaque. Together they always cover the buffer.
+    vec2 uv0 = layerUV(p, turn, 0.0, 0.0, 60.0, false);
+    vec3 col = layerColor(uv0);
 
-    // Twisting samples the pre-twist composite.
-    vec2 center = vec2(viewW, viewH) * 0.5;
-    float radius = 0.9 * max(viewW, viewH);
-    vec2 sp = twistPoint(p, center, radius, -3.25);
+    vec2 uv1 = layerUV(p, turn, 0.875, -1.0, -45.0, false);
+    if (insideLayer(uv1))
+        col = layerColor(uv1);
 
-    // Sprite geometry from the reference implementation. Square sizes and
-    // orbit radii are relative to the longer viewport edge so portrait windows
-    // get the same full-screen composition as landscape ones.
-    float ref = max(viewW, viewH);
-    vec2 c0 = center;
-    float s0 = ref * 1.25;
+    vec2 uv2 = layerUV(p, turn, 0.645, 0.73, -35.0, true);
+    if (insideLayer(uv2))
+        col = mix(col, layerColor(uv2), 0.75);
 
-    vec2 c1 = vec2(viewW, viewH) * 0.4;
-    float s1 = ref * 0.8;
+    vec2 uv3 = layerUV(p, turn, -1.25, -0.95, -35.0, true);
+    if (insideLayer(uv3))
+        col = mix(col, layerColor(uv3), 0.75);
 
-    vec2 c2 = center
-        + vec2(cos(a2 * 0.75), sin(a2 * 0.75)) * (ref * 0.25);
-    float s2 = ref * 0.5;
-
-    vec2 c3 = center + vec2(ref * 0.05)
-        + vec2(cos(a3 * 0.75), sin(a3 * 0.75)) * (ref * 0.25);
-    float s3 = ref * 0.25;
-
-    // The largest copy is drawn first; the smallest sits on top.
-    vec3 col = baseColor.rgb;
-    vec2 uv;
-
-    if (spriteUV(sp, c0, s0, a0, uv)) {
-        vec4 s = texture(art, uv);
-        col = col * (1.0 - s.a) + s.rgb;
-    }
-    if (spriteUV(sp, c1, s1, a1, uv)) {
-        vec4 s = texture(art, uv);
-        col = col * (1.0 - s.a) + s.rgb;
-    }
-    if (spriteUV(sp, c2, s2, a2, uv)) {
-        vec4 s = texture(art, uv);
-        col = col * (1.0 - s.a) + s.rgb;
-    }
-    if (spriteUV(sp, c3, s3, a3, uv)) {
-        vec4 s = texture(art, uv);
-        col = col * (1.0 - s.a) + s.rgb;
-    }
-
-    fragColor = vec4(col * qt_Opacity, qt_Opacity);
+    fragColor = vec4(clamp(col, 0.0, 1.0) * qt_Opacity, qt_Opacity);
 }

@@ -1,7 +1,7 @@
 #version 440
 
-// Standard Qt Quick ShaderEffect vertex shader for the album-art background.
-// The uniform block has to match the fragment shader byte-for-byte.
+// Full-screen vertex shader for the layered artwork composition pass.
+// The uniform block has to match mesh.frag byte-for-byte.
 
 layout(location = 0) in vec4 qt_Vertex;
 layout(location = 1) in vec2 qt_MultiTexCoord0;
@@ -12,9 +12,7 @@ layout(std140, binding = 0) uniform buf {
     mat4  qt_Matrix;
     float qt_Opacity;
     float time;
-    float viewW;
-    float viewH;
-    vec4  baseColor;
+    float aspect;
 };
 
 void main()
