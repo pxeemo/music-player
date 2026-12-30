@@ -15,6 +15,14 @@ Item {
     property var stackView
     property Song song: Player.currentSong
 
+    // During a track change the outgoing summary slides and fades away while
+    // the incoming one takes its place. `transitionDirection` is the visual
+    // motion: -1 slides left for next, +1 slides right for previous.
+    property Song shownSong: null
+    property Song outgoingSong: null
+    property int transitionDirection: -1
+    readonly property real trackSlideDistance: 32
+
     property bool lyricsOpen: true
     property bool queueOpen: false
     // When true the lyrics pane shows the raw dump of the parsed document.
@@ -59,6 +67,42 @@ Item {
         }
     }
 
+    Component.onCompleted: page.shownSong = page.song
+    onSongChanged: page.changeSong()
+
+    function changeSong() {
+        if (!page.song) {
+            songTransition.stop();
+            page.outgoingSong = null;
+            page.shownSong = null;
+            currentSummary.x = 0;
+            currentSummary.opacity = 1;
+            background.opacity = 1;
+            return;
+        }
+        if (!page.shownSong) {
+            page.shownSong = page.song;
+            return;
+        }
+        if (page.song === page.shownSong)
+            return;
+
+        songTransition.stop();
+
+        // Player reports +1 for next and -1 for previous; the artwork and
+        // metadata slide the opposite way: left for next, right for previous.
+        page.transitionDirection = Player.trackChangeDirection < 0 ? 1 : -1;
+        page.outgoingSong = page.shownSong;
+        page.shownSong = page.song;
+
+        outgoingSummary.x = 0;
+        outgoingSummary.opacity = 1;
+        currentSummary.x = -page.transitionDirection * page.trackSlideDistance;
+        currentSummary.opacity = 0;
+
+        songTransition.restart();
+    }
+
     function toggleLyrics() {
         lyricsOpen = !lyricsOpen;
         if (lyricsOpen)
@@ -86,6 +130,8 @@ Item {
     // Animated background chosen in Settings. A faint dark scrim keeps the
     // white foreground legible when the artwork is bright.
     LyricsBackground {
+        id: background
+
         anchors.fill: parent
         song: page.song
     }
@@ -165,32 +211,93 @@ Item {
                 spacing: 16
                 width: Math.min(page.infoWidth, infoPanel.width)
 
-                Artwork {
-                    id: cover
+                Item {
+                    id: summarySlot
 
-                    height: width
-                    song: page.song
-                    width: Math.min(parent.width, infoPanel.height * 0.42)
-                }
-
-                Text {
-                    color: "white"
-                    elide: Text.ElideRight
-                    font.pixelSize: 24
-                    font.weight: Font.Bold
-                    horizontalAlignment: Text.AlignHCenter
-                    text: page.song ? page.song.title : ""
+                    height: Math.max(currentSummary.implicitHeight,
+                                     outgoingSummary.implicitHeight)
                     width: parent.width
-                }
 
-                Text {
-                    color: "white"
-                    elide: Text.ElideRight
-                    font.pixelSize: 14
-                    horizontalAlignment: Text.AlignHCenter
-                    opacity: 0.6
-                    text: page.song ? page.song.artist : ""
-                    width: parent.width
+                    TrackSummary {
+                        id: currentSummary
+
+                        maxArtworkSize: infoPanel.height * 0.42
+                        song: page.shownSong
+                        width: summarySlot.width
+                    }
+
+                    TrackSummary {
+                        id: outgoingSummary
+
+                        maxArtworkSize: infoPanel.height * 0.42
+                        opacity: 0
+                        song: page.outgoingSong
+                        visible: page.outgoingSong !== null
+                        width: summarySlot.width
+                    }
+
+                    ParallelAnimation {
+                        id: songTransition
+
+                        NumberAnimation {
+                            duration: 340
+                            easing.type: Easing.OutCubic
+                            property: "x"
+                            target: currentSummary
+                            to: 0
+                        }
+
+                        NumberAnimation {
+                            duration: 260
+                            easing.type: Easing.OutQuad
+                            property: "opacity"
+                            target: currentSummary
+                            to: 1
+                        }
+
+                        NumberAnimation {
+                            duration: 300
+                            easing.type: Easing.InCubic
+                            property: "x"
+                            target: outgoingSummary
+                            to: page.transitionDirection * page.trackSlideDistance
+                        }
+
+                        NumberAnimation {
+                            duration: 220
+                            easing.type: Easing.OutQuad
+                            property: "opacity"
+                            target: outgoingSummary
+                            to: 0
+                        }
+
+                        SequentialAnimation {
+                            NumberAnimation {
+                                duration: 140
+                                easing.type: Easing.OutQuad
+                                property: "opacity"
+                                target: background
+                                to: 0
+                            }
+
+                            NumberAnimation {
+                                duration: 260
+                                easing.type: Easing.InOutQuad
+                                property: "opacity"
+                                target: background
+                                to: 1
+                            }
+                        }
+
+                        onFinished: {
+                            page.outgoingSong = null;
+                            outgoingSummary.x = 0;
+                            outgoingSummary.opacity = 0;
+                            currentSummary.x = 0;
+                            currentSummary.opacity = 1;
+                            background.opacity = 1;
+                        }
+                    }
                 }
 
                 Text {

@@ -88,6 +88,7 @@ qt_add_qml_module(karaoke
         qml/nowplaying/LyricsBackground.qml
         qml/nowplaying/QueuePanel.qml
         qml/nowplaying/RawLyricsView.qml
+        qml/nowplaying/TrackSummary.qml
 
         # playback feature
         qml/playback/MiniPlayer.qml

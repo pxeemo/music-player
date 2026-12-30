@@ -125,19 +125,24 @@ void Player::playFromLibrary(int libraryIndex)
         return;
 
     const int index = chosen ? m_queue.indexOf(chosen) : 0;
-    playAt(index >= 0 ? index : 0);
+    playAt(index >= 0 ? index : 0, 1);
 }
 
 void Player::playQueueIndex(int queueIndex)
 {
-    playAt(queueIndex);
+    const int direction = queueIndex == m_index ? 0 : (queueIndex > m_index ? 1 : -1);
+    playAt(queueIndex, direction);
 }
 
-void Player::playAt(int queueIndex)
+void Player::playAt(int queueIndex, int direction)
 {
     if (queueIndex < 0 || queueIndex >= m_queue.size())
         return;
     m_index = queueIndex;
+    if (direction != 0 && direction != m_trackChangeDirection) {
+        m_trackChangeDirection = direction;
+        emit trackChangeDirectionChanged();
+    }
     setStopped(false);
     emit currentIndexChanged();
     emit currentSongChanged();
@@ -274,7 +279,7 @@ void Player::advance(bool automatic)
             return;
         }
     }
-    playAt(next);
+    playAt(next, 1);
 }
 
 void Player::next()
@@ -301,7 +306,7 @@ void Player::previous()
             return;
         }
     }
-    playAt(previousIndex);
+    playAt(previousIndex, -1);
 }
 
 void Player::seek(qreal seconds)

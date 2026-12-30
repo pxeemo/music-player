@@ -33,6 +33,8 @@ class Player : public QObject {
     Q_PROPERTY(qreal volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(Song *currentSong READ currentSong NOTIFY currentSongChanged)
     Q_PROPERTY(int currentIndex READ currentIndex NOTIFY currentIndexChanged)
+    // +1 when the latest track change moved forward, -1 when it went back.
+    Q_PROPERTY(int trackChangeDirection READ trackChangeDirection NOTIFY trackChangeDirectionChanged)
     Q_PROPERTY(QQmlListProperty<Song> queue READ queue NOTIFY queueChanged)
     Q_PROPERTY(int queueCount READ queueCount NOTIFY queueChanged)
     Q_PROPERTY(RepeatMode repeatMode READ repeatMode NOTIFY repeatModeChanged)
@@ -59,6 +61,7 @@ class Player : public QObject {
     qreal volume() const { return m_volume; }
     Song *currentSong() const;
     int currentIndex() const { return m_index; }
+    int trackChangeDirection() const { return m_trackChangeDirection; }
     int queueCount() const { return m_queue.size(); }
     QList<Song *> &queueList() { return m_queue; }
     QQmlListProperty<Song> queue() { return QQmlListProperty<Song>(this, &m_queue); }
@@ -94,6 +97,7 @@ class Player : public QObject {
     void volumeChanged();
     void currentSongChanged();
     void currentIndexChanged();
+    void trackChangeDirectionChanged();
     void queueChanged();
     void repeatModeChanged();
     void shuffleChanged();
@@ -102,7 +106,7 @@ class Player : public QObject {
   private:
     void setPlaying(bool playing);
     void setStopped(bool stopped);
-    void playAt(int queueIndex);
+    void playAt(int queueIndex, int direction);
     void loadCurrent();
     void stopInternal();
     void advance(bool automatic);
@@ -119,6 +123,7 @@ class Player : public QObject {
     QList<Song *> m_queue;         // the order actually played
     QList<Song *> m_originalQueue; // the unshuffled order, for when shuffle is off
     int m_index = -1;
+    int m_trackChangeDirection = 1;
     RepeatMode m_repeat = RepeatOff;
     bool m_shuffle = false;
     bool m_playing = false;
