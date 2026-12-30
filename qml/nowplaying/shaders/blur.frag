@@ -22,9 +22,9 @@ layout(std140, binding = 0) uniform buf {
 
 layout(binding = 1) uniform sampler2D source;
 
-// Three standard deviations for the reference sigma (50/480 of the 256 px
+// Three standard deviations for the reference sigma (50/480 of the 128 px
 // buffer).
-const int Radius = 80;
+const int Radius = 40;
 
 bool inside(vec2 uv)
 {

@@ -7,8 +7,10 @@ import QtQuick.Window
 //
 //   cover art -> 4 rotating/orbiting copies -> blur -> warp + colour grade
 //
-// The layer composition and separable Gaussian blur run in a 256 px square
-// offscreen buffer. Only the final warped, graded pass runs at full resolution.
+// The layer composition and separable Gaussian blur run in a small square
+// offscreen buffer (128 px is plenty after the wide blur). Only the final
+// warped, graded pass runs at full resolution, and it is driven at 30 fps like
+// the reference rather than at the display refresh rate.
 Item {
     id: root
 
@@ -24,10 +26,12 @@ Item {
 
     readonly property real dpr: Screen.devicePixelRatio > 0
         ? Screen.devicePixelRatio : 1.0
-    // The reference pipeline renders its colour field into a 256 px square,
-    // independent of the window aspect. Item sizes are logical, so divide by
-    // dpr to keep the physical texture at 256 px on HiDPI screens.
-    readonly property real bufferPixels: 256
+    // Square offscreen colour-field size in physical pixels. The reference
+    // uses 256 px, but the wide Gaussian blur removes the extra detail; 128 px
+    // is visually indistinguishable here and cuts the blur work by 4x.
+    // Item sizes are logical, so divide by dpr to keep the texture at this
+    // physical size on HiDPI screens.
+    readonly property real bufferPixels: 128
     readonly property real bufferSize: bufferPixels / dpr
 
     // Blur standard deviation as a fraction of the square buffer side
@@ -247,6 +251,7 @@ Item {
         property var art: artTexture
         property real time: root.time
 
+        blending: false
         fragmentShader: "qrc:/shaders/mesh.frag.qsb"
         vertexShader: "qrc:/shaders/mesh.vert.qsb"
     }
@@ -276,6 +281,7 @@ Item {
         property real texelX: 1.0 / root.bufferPixels
         property real texelY: 1.0 / root.bufferPixels
 
+        blending: false
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
         vertexShader: "qrc:/shaders/blur.vert.qsb"
     }
@@ -305,6 +311,7 @@ Item {
         property real texelX: 1.0 / root.bufferPixels
         property real texelY: 1.0 / root.bufferPixels
 
+        blending: false
         fragmentShader: "qrc:/shaders/blur.frag.qsb"
         vertexShader: "qrc:/shaders/blur.vert.qsb"
     }
@@ -337,13 +344,31 @@ Item {
         property real viewW: root.width
         property real whiteScrim: root.whiteScrim
 
+        blending: false
         fragmentShader: "qrc:/shaders/present.frag.qsb"
         vertexShader: "qrc:/shaders/present.vert.qsb"
     }
 
-    FrameAnimation {
+    // Run the backdrop at the reference's 30 fps instead of the display
+    // refresh rate. Setting root.time is what invalidates the shader chain;
+    // with no time change, Qt Quick leaves the scene untouched.
+    property double lastTick: 0
+    Timer {
+        interval: 33
+        repeat: true
         running: root.visible
+        triggeredOnStart: true
 
-        onTriggered: root.time += frameTime
+        onRunningChanged: {
+            if (!running)
+                root.lastTick = 0;
+        }
+
+        onTriggered: {
+            var now = Date.now();
+            if (root.lastTick > 0)
+                root.time += Math.min(0.1, (now - root.lastTick) / 1000);
+            root.lastTick = now;
+        }
     }
 }
