@@ -7,10 +7,10 @@ import QtQuick.Window
 //
 //   cover art -> 4 rotating/orbiting copies -> blur -> warp + colour grade
 //
-// The layer composition and separable Gaussian blur run in a small square
-// offscreen buffer (128 px is plenty after the wide blur). Only the final
-// warped, graded pass runs at full resolution, and it is driven at 30 fps like
-// the reference rather than at the display refresh rate.
+// The layer composition and separable Gaussian blur run in a 256 px square
+// offscreen buffer. Only the final warped, graded pass runs at full resolution,
+// and it is driven at 30 fps like the reference rather than at the display
+// refresh rate.
 Item {
     id: root
 
@@ -26,12 +26,10 @@ Item {
 
     readonly property real dpr: Screen.devicePixelRatio > 0
         ? Screen.devicePixelRatio : 1.0
-    // Square offscreen colour-field size in physical pixels. The reference
-    // uses 256 px, but the wide Gaussian blur removes the extra detail; 128 px
-    // is visually indistinguishable here and cuts the blur work by 4x.
-    // Item sizes are logical, so divide by dpr to keep the texture at this
-    // physical size on HiDPI screens.
-    readonly property real bufferPixels: 128
+    // The reference pipeline renders its colour field into a 256 px square,
+    // independent of the window aspect. Item sizes are logical, so divide by
+    // dpr to keep the physical texture at 256 px on HiDPI screens.
+    readonly property real bufferPixels: 256
     readonly property real bufferSize: bufferPixels / dpr
 
     // Blur standard deviation as a fraction of the square buffer side
