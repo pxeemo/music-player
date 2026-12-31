@@ -72,7 +72,7 @@ Item {
         height: 512
         width: 512
 
-        // Which image slot is visible (-1 = none, so the fallback shows).
+        // Which image slot is on top (-1 = none, so the fallback shows).
         property int activeSlot: -1
         // Previous slot kept fully opaque beneath a new cover while it fades in.
         property int fadingSlot: -1
@@ -92,6 +92,28 @@ Item {
             return index === 0 ? slotA : slotB;
         }
 
+        function fadeAt(index) {
+            return index === 0 ? fadeA : fadeB;
+        }
+
+        function snapTo(index, value) {
+            fadeAt(index).stop();
+            slotAt(index).opacity = value;
+        }
+
+        function fadeTo(index, value) {
+            var image = slotAt(index);
+            if (!animateChanges || image.opacity === value) {
+                snapTo(index, value);
+                return;
+            }
+            var fade = fadeAt(index);
+            fade.stop();
+            fade.from = image.opacity;
+            fade.to = value;
+            fade.start();
+        }
+
         function promote(index) {
             if (pendingSlot !== index || pendingUrl.length === 0)
                 return;
@@ -102,9 +124,44 @@ Item {
             pendingSlot = -1;
             pendingUrl = "";
             activeSlot = index;
-            if (previous !== -1 && previous !== index)
+            if (previous !== -1 && previous !== index) {
                 fadingSlot = previous;
+                snapTo(index, 0);
+                fadeTo(index, 1);
+                if (!animateChanges) {
+                    snapTo(previous, 0);
+                    fadingSlot = -1;
+                }
+            } else {
+                fadingSlot = -1;
+                fadeTo(index, 1);
+            }
             ready = true;
+        }
+
+        function fadeFinished(index) {
+            if (index !== activeSlot || slotAt(index).opacity < 0.999)
+                return;
+            if (fadingSlot !== -1 && fadingSlot !== index) {
+                snapTo(fadingSlot, 0);
+                fadingSlot = -1;
+            }
+        }
+
+        function fadeOutCovers() {
+            var visible = [];
+            if (activeSlot !== -1)
+                visible.push(activeSlot);
+            if (fadingSlot !== -1 && fadingSlot !== activeSlot)
+                visible.push(fadingSlot);
+            activeSlot = -1;
+            fadingSlot = -1;
+            for (var i = 0; i < 2; ++i) {
+                if (visible.indexOf(i) !== -1 && slotAt(i).opacity > 0.001)
+                    fadeTo(i, 0);
+                else
+                    snapTo(i, 0);
+            }
         }
 
         function failPending(index) {
@@ -112,25 +169,27 @@ Item {
                 return;
             pendingSlot = -1;
             pendingUrl = "";
+            var image = slotAt(index);
+            image.source = "";
             // No cover to show for this track: fall back to its gradient.
-            activeSlot = -1;
-            fadingSlot = -1;
+            fadeOutCovers();
             ready = true;
         }
 
         function updateArtwork(url) {
             // Drop any load that has not been promoted yet.
             if (pendingSlot !== -1) {
-                var pending = slotAt(pendingSlot);
+                var pendingIndex = pendingSlot;
+                var pending = slotAt(pendingIndex);
                 pendingSlot = -1;
                 pendingUrl = "";
+                snapTo(pendingIndex, 0);
                 pending.source = "";
             }
 
             if (url.length === 0) {
                 // Fall back to the tinted gradient; fades the cover out.
-                activeSlot = -1;
-                fadingSlot = -1;
+                fadeOutCovers();
                 ready = true;
                 return;
             }
@@ -141,6 +200,18 @@ Item {
                 return;
             }
 
+            // A rapid track change can arrive mid-fade. Finish the old fade
+            // instantly so the new target starts from a clean, hidden slot and
+            // still gets its own cross-fade instead of snapping into place.
+            if (activeSlot === -1) {
+                snapTo(0, 0);
+                snapTo(1, 0);
+            } else {
+                snapTo(activeSlot, 1);
+                snapTo(1 - activeSlot, 0);
+                fadingSlot = -1;
+            }
+
             // Load into the hidden slot so the current cover stays visible while
             // the next one decodes, then cross-fade once it is ready.
             ready = false;
@@ -148,10 +219,15 @@ Item {
             var target = slotAt(targetIndex);
             pendingSlot = targetIndex;
             pendingUrl = url;
+            snapTo(targetIndex, 0);
             if (target.source.toString() !== url)
                 target.source = url;
-            if (target.status === Image.Ready)
-                promote(targetIndex);
+            if (target.source.toString() === url) {
+                if (target.status === Image.Ready)
+                    promote(targetIndex);
+                else if (target.status === Image.Error)
+                    failPending(targetIndex);
+            }
         }
 
         Component.onCompleted: {
@@ -182,6 +258,28 @@ Item {
             }
         }
 
+        NumberAnimation {
+            id: fadeA
+
+            duration: 500
+            easing.type: Easing.InOutQuad
+            property: "opacity"
+            target: slotA
+
+            onFinished: artItem.fadeFinished(0)
+        }
+
+        NumberAnimation {
+            id: fadeB
+
+            duration: 500
+            easing.type: Easing.InOutQuad
+            property: "opacity"
+            target: slotB
+
+            onFinished: artItem.fadeFinished(1)
+        }
+
         Image {
             id: slotA
 
@@ -189,30 +287,17 @@ Item {
             asynchronous: true
             cache: true
             fillMode: Image.PreserveAspectCrop
-            opacity: (artItem.activeSlot === 0 || artItem.fadingSlot === 0) ? 1 : 0
+            opacity: 0
             sourceSize.height: 512
             sourceSize.width: 512
             z: artItem.activeSlot === 0 ? 2 : 1
-
-            Behavior on opacity {
-                enabled: artItem.animateChanges
-                NumberAnimation {
-                    duration: 500
-                    easing.type: Easing.InOutQuad
-                }
-            }
-
-            onOpacityChanged: {
-                if (opacity >= 0.999 && artItem.activeSlot === 0)
-                    artItem.fadingSlot = -1;
-            }
 
             onStatusChanged: {
                 if (artItem.pendingSlot !== 0)
                     return;
                 if (status === Image.Ready)
                     artItem.promote(0);
-                else if (status === Image.Error || status === Image.Null)
+                else if (status === Image.Error)
                     artItem.failPending(0);
             }
         }
@@ -224,30 +309,17 @@ Item {
             asynchronous: true
             cache: true
             fillMode: Image.PreserveAspectCrop
-            opacity: (artItem.activeSlot === 1 || artItem.fadingSlot === 1) ? 1 : 0
+            opacity: 0
             sourceSize.height: 512
             sourceSize.width: 512
             z: artItem.activeSlot === 1 ? 2 : 1
-
-            Behavior on opacity {
-                enabled: artItem.animateChanges
-                NumberAnimation {
-                    duration: 500
-                    easing.type: Easing.InOutQuad
-                }
-            }
-
-            onOpacityChanged: {
-                if (opacity >= 0.999 && artItem.activeSlot === 1)
-                    artItem.fadingSlot = -1;
-            }
 
             onStatusChanged: {
                 if (artItem.pendingSlot !== 1)
                     return;
                 if (status === Image.Ready)
                     artItem.promote(1);
-                else if (status === Image.Error || status === Image.Null)
+                else if (status === Image.Error)
                     artItem.failPending(1);
             }
         }
